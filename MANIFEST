@@ -471,6 +471,7 @@ t/live-hits.t
 t/load-state-helpers.t
 t/manager-banished.t
 t/manager-fanout-async.t
+t/manager-fanout-blocking.t
 t/manager-socket-live.t
 t/manager-stop-escalate.t
 t/manager-new.t

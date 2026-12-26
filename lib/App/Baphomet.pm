@@ -9,15 +9,12 @@ use List::Util qw( any none );
 use base 'Error::Helper';
 use FindBin ();
 use POE;
-use POE::Wheel::Run::DaemonHelper 0.2.0              ();
-use POE::Component::Server::JSONUnix                 ();
-use POE::Component::Server::JSONUnix::Client         ();
-use POE::Component::Server::JSONUnix::BlockingClient ();
-use IO::Select                                       ();
-use IO::Socket::UNIX                                 ();
-use JSON::MaybeXS                                    ();
-use Path::Tiny                                       qw( path );
-use App::Baphomet::ClayTablet                        ();
+use POE::Wheel::Run::DaemonHelper 0.2.0                    ();
+use POE::Component::Server::JSONUnix                       ();
+use POE::Component::Server::JSONUnix::Client               ();
+use POE::Component::Server::JSONUnix::BlockingClient 0.3.0 ();
+use Path::Tiny                                             qw( path );
+use App::Baphomet::ClayTablet                              ();
 use App::Baphomet::Config
 	qw( load_config check_kur_def kur_split read_digest_key resolve_active_time resolve_asn_lists resolve_country_codes resolve_namtar_lists resolve_rule_config check_rule_config_names watcher_is_journal watcher_rules );
 use Log::Gate              qw( bind_rule_gates );
@@ -1066,7 +1063,7 @@ sub _poe_stop_all {
 	my @running = grep { defined( $self->{gallas}{$_}{pid} ) } sort( keys( %{ $self->{gallas} } ) );
 	my $answers = $self->_galla_call_many( \@running, 'stop' );
 	foreach my $name (@running) {
-		my ( undef, $error ) = _galla_answer( $answers->{$name} );
+		my ( undef, $error ) = _envelope_answer( $answers->{$name} );
 		if ( !defined($error) ) {
 			next;
 		}
@@ -1236,221 +1233,65 @@ sub _galla_async_client {
 	return $self->{galla_clients}{$name};
 } ## end sub _galla_async_client
 
-# the error a JSONUnix response envelope carries... its own error when it has
-# one, else 'no answer', which covers a envelope that is not even a hash.
+# reads a answer to a command, a galla's or Ereshkigal's, as a result and error
+# pair.
 #
 # args:
-#   $response :: the envelope as the client handed it back, normally a hash
-#                ref of status and result or error, but anything is taken
+#   $response :: the JSONUnix response envelope as a client handed it back,
+#                normally a hash ref of status and result or error, but
+#                anything is taken
 #
 # returns:
-#   the error string
+#   the two item list ( $result, $error ). $error is undef for a envelope with a
+#   status of ok, and for anything else $result is, the error being that of the
+#   envelope or 'no answer' for one that has none
 #
 # example:
-#   _envelope_error( { 'status' => 'error', 'error' => 'No such galla' } );    # 'No such galla'
-#   _envelope_error(undef);                                                     # 'no answer'
-sub _envelope_error {
+#   my ( $result, $error ) = _envelope_answer( $responses->{sshd} );
+#   _envelope_answer( { 'status' => 'ok', 'result' => { 'name' => 'sshd' } } );    # ( { 'name' => 'sshd' }, undef )
+#   _envelope_answer( { 'status' => 'error', 'error' => 'No such galla' } );       # ( undef, 'No such galla' )
+#   _envelope_answer(undef);                                                       # ( undef, 'no answer' )
+sub _envelope_answer {
 	my ($response) = @_;
 
-	if ( is_plain_hashref($response) && defined( $response->{error} ) ) {
-		return $response->{error};
+	if ( !is_plain_hashref($response) ) {
+		return ( undef, 'no answer' );
 	}
-	return 'no answer';
-}
-
-# reads one galla's answer from _galla_call_many as a result and error pair.
-#
-# args:
-#   $answer :: the galla's entry in the _galla_call_many answers, a { result => ... }
-#              or { error => ... } hash, or undef when it never answered
-#
-# returns:
-#   the two item list ( $result, $error ), exactly one of them defined for a
-#   answer that is either... a missing answer, or one with neither, reads as
-#   the error 'no answer'
-#
-# example:
-#   my ( $result, $error ) = _galla_answer( $answers->{sshd} );
-#   _galla_answer( { 'result' => { 'name' => 'sshd' } } );    # ( { 'name' => 'sshd' }, undef )
-#   _galla_answer(undef);                                     # ( undef, 'no answer' )
-sub _galla_answer {
-	my ($answer) = @_;
-
-	if ( is_plain_hashref($answer) && exists( $answer->{result} ) ) {
-		return ( $answer->{result}, undef );
+	if ( ( $response->{status} // '' ) eq 'ok' ) {
+		return ( $response->{result}, undef );
 	}
-	return ( undef, _envelope_error($answer) );
-}
+	return ( undef, $response->{error} // 'no answer' );
+} ## end sub _envelope_answer
 
-# asks every named galla the one command concurrently and blocks till all
-# have answered or the deadline passes. this is the blocking road, taken when
-# there is no JSONUnix context to defer through (the stop at shutdown, direct
-# calls in the tests)... the async road goes through _galla_async_client.
-#
-# it speaks the JSONUnix line protocol by hand, one newline-terminated JSON
-# request out and one response line back per socket, because the JSONUnix
-# BlockingClient asks one socket at a time and asking N gallas in turn would
-# let one wedged galla eat the budget of the rest. so it is a select fan out
-# against a single shared deadline, the wall time being the slowest galla
-# capped at one timeout instead of the sum. galla sockets never challenge, so
-# there is no auth step.
-#
-# each connect is bounded by a alarm of a even share of what is left of the
-# deadline, never under a second... a unix connect to a listener whose
-# accept queue has filled blocks, and one alarm can not watch N sockets, so
-# the connects are done in turn and only the conversations run together. a
-# timeout of 0 means no deadline at all.
+# asks every named galla the one command at once and blocks till all have
+# answered or the config timeout has passed, so it takes as long as the slowest
+# and not all of them added up. this is the blocking road, taken when there is
+# no JSONUnix context to defer through (the stop at shutdown, direct calls in
+# the tests)... the async road goes through _galla_async_client. galla sockets
+# never challenge, so there is no auth step.
 #
 # args:
 #   $names   :: arrayref of galla names to ask, e.g. [ 'sshd', 'postfix' ]
 #   $command :: the command string sent to each, e.g. 'stop'
 #
 # returns:
-#   a hashref keyed by galla name, each value either { result => ... } for a
-#   response with a ok status, or { error => 'text' } for anything else... a
-#   failed connect, a write or read failure, the galla hanging up, a
-#   undecodable or non-object line, a non-ok status (its own error, else
-#   'unknown error'), or the deadline passing. one galla failing never
-#   disturbs the others. a empty $names gives a empty hashref.
+#   a hashref keyed by galla name, each value the response envelope for
+#   _envelope_answer to read, one with a error for a galla that could not be
+#   reached or did not answer. a empty $names gives a empty hashref.
 #
 # example:
-#   my $answers = $self->_galla_call_many( [ 'sshd', 'postfix' ], 'stop' );
-#   # { sshd => { result => { stopping => 1 } }, postfix => { error => 'timed out after 5 seconds' } }
+#   my $responses = $self->_galla_call_many( [ 'sshd', 'postfix' ], 'stop' );
+#   # { sshd    => { status => 'ok',    id => 1, result => { stopping => 1 } },
+#   #   postfix => { status => 'error', id => 1, error  => 'request timed out' } }
 sub _galla_call_many {
 	my ( $self, $names, $command ) = @_;
 
-	my $answers = {};
-	if ( !@{$names} ) {
-		return $answers;
-	}
-
-	# a write to a galla that died would otherwise raise SIGPIPE and kill the
-	# manager... ignored, the write fails with EPIPE and lands in that galla's
-	# error answer
-	local $SIG{PIPE} = 'IGNORE';
-
-	my $timeout      = $self->{timeout};
-	my $deadline     = $timeout ? time + $timeout : undef;
-	my $request_line = JSON::MaybeXS::encode_json( { 'command' => $command, 'id' => 1 } ) . "\n";
-
-	# each connection is a little state machine... writing till the request
-	# line is fully sent, then reading till a newline shows up
-	my %conns;
-	my $writers     = IO::Select->new;
-	my $readers     = IO::Select->new;
-	my @sorted      = sort( @{$names} );
-	my $left_to_try = scalar(@sorted);
-	foreach my $name (@sorted) {
-		my $socket_path = $self->galla_socket_path($name);
-		my $connect_budget;
-		if ( defined($deadline) ) {
-			my $time_left = $deadline - time;
-			if ( $time_left <= 0 ) {
-				$answers->{$name} = { 'error' => 'timed out before connecting to "' . $socket_path . '"' };
-				$left_to_try--;
-				next;
-			}
-			$connect_budget = int( $time_left / $left_to_try ) || 1;
-		}
-		$left_to_try--;
-
-		my $sock;
-		my $connect_error;
-		eval {
-			local $SIG{ALRM} = sub { die("timed out\n"); };
-			alarm($connect_budget) if defined($connect_budget);
-			$sock = IO::Socket::UNIX->new(
-				'Type' => IO::Socket::UNIX::SOCK_STREAM(),
-				'Peer' => $socket_path,
-			);
-			$connect_error = $! if !$sock;
-			alarm(0);
-			1;
-		} or do {
-			alarm(0);
-			$sock          = undef;
-			$connect_error = 'timed out';
-		};
-		if ( !$sock ) {
-			$answers->{$name} = { 'error' => 'failed to connect to "' . $socket_path . '"... ' . $connect_error };
-			next;
-		}
-		$sock->blocking(0);
-		$conns{$sock} = { 'name' => $name, 'sock' => $sock, 'sent' => 0, 'buffer' => '' };
-		$writers->add($sock);
-	} ## end foreach my $name (@sorted)
-
-	my $finish = sub {
-		my ( $conn, $answer ) = @_;
-		$writers->remove( $conn->{sock} );
-		$readers->remove( $conn->{sock} );
-		close( $conn->{sock} );
-		delete( $conns{ $conn->{sock} } );
-		$answers->{ $conn->{name} } = $answer;
-	};
-
-	while (%conns) {
-		my $time_left;
-		if ( defined($deadline) ) {
-			$time_left = $deadline - time;
-			last if $time_left <= 0;
-		}
-
-		my ( $readable, $writable ) = IO::Select->select( $readers, $writers, undef, $time_left );
-
-		foreach my $sock ( @{ $writable // [] } ) {
-			my $conn = $conns{$sock} // next;
-			my $wrote
-				= syswrite( $sock, $request_line, length($request_line) - $conn->{sent}, $conn->{sent} );
-			if ( !defined($wrote) ) {
-				next if $!{EAGAIN} || $!{EWOULDBLOCK} || $!{EINTR};
-				$finish->( $conn, { 'error' => 'failed to write the request... ' . $! } );
-				next;
-			}
-			$conn->{sent} += $wrote;
-			if ( $conn->{sent} >= length($request_line) ) {
-				$writers->remove($sock);
-				$readers->add($sock);
-			}
-		} ## end foreach my $sock ( @{ $writable // [] } )
-
-		foreach my $sock ( @{ $readable // [] } ) {
-			my $conn = $conns{$sock} // next;
-			my $read = sysread( $sock, my $chunk, 65536 );
-			if ( !defined($read) ) {
-				next if $!{EAGAIN} || $!{EWOULDBLOCK} || $!{EINTR};
-				$finish->( $conn, { 'error' => 'failed to read the response... ' . $! } );
-				next;
-			}
-			if ( $read == 0 ) {
-				$finish->( $conn, { 'error' => 'galla "' . $conn->{name} . '" hung up with out answering' } );
-				next;
-			}
-			$conn->{buffer} .= $chunk;
-			next if $conn->{buffer} !~ /\n/;
-
-			my ($line) = split( /\n/, $conn->{buffer}, 2 );
-			my $response = eval { JSON::MaybeXS::decode_json($line) };
-			if ( !is_plain_hashref($response) ) {
-				$finish->( $conn, { 'error' => 'undecodable or non-object response' } );
-				next;
-			}
-			if ( ( $response->{status} // '' ) ne 'ok' ) {
-				$finish->( $conn, { 'error' => $response->{error} // 'unknown error' } );
-				next;
-			}
-			$finish->( $conn, { 'result' => $response->{result} } );
-		} ## end foreach my $sock ( @{ $readable // [] } )
-	} ## end while (%conns)
-
-	# whatever had not answered when the deadline passed
-	foreach my $conn ( values(%conns) ) {
-		close( $conn->{sock} );
-		$answers->{ $conn->{name} } = { 'error' => 'timed out after ' . $timeout . ' seconds' };
-	}
-
-	return $answers;
-} ## end sub _galla_call_many
+	return POE::Component::Server::JSONUnix::BlockingClient->call_many(
+		'socket_paths' => { map { $_ => $self->galla_socket_path($_) } @{$names} },
+		'command'      => $command,
+		'timeout'      => $self->{timeout},
+	);
+}
 
 # asks the named gallas one command and builds the reply from their answers,
 # the shape every galla fan-out handler shares, errors held per galla so one
@@ -1487,7 +1328,7 @@ sub _galla_ask {
 	if ( !defined($ctx) || !@{$names} ) {
 		my $answers = $self->_galla_call_many( $names, $command );
 		foreach my $name ( @{$names} ) {
-			$fold->( $name, _galla_answer( $answers->{$name} ) );
+			$fold->( $name, _envelope_answer( $answers->{$name} ) );
 		}
 		return $reply->();
 	}
@@ -1500,11 +1341,7 @@ sub _galla_ask {
 			'command'  => $command,
 			'callback' => sub {
 				my ($response) = @_;
-				if ( is_plain_hashref($response) && ( $response->{status} // '' ) eq 'ok' ) {
-					$fold->( $name, $response->{result}, undef );
-				} else {
-					$fold->( $name, undef, _envelope_error($response) );
-				}
+				$fold->( $name, _envelope_answer($response) );
 				$outstanding--;
 				if ( !$outstanding ) {
 					$ctx->respond_result( $reply->() );
@@ -1758,11 +1595,12 @@ sub _ereshkigal_call {
 	my ( $client, $command, $args ) = @_;
 
 	my $response = $client->call( 'command' => $command, ( defined($args) ? ( 'args' => $args ) : () ) );
-	if ( !is_plain_hashref($response) || ( $response->{status} // '' ) ne 'ok' ) {
-		die( 'Ereshkigal refused "' . $command . '"... ' . _envelope_error($response) . "\n" );
+	my ( $result, $error ) = _envelope_answer($response);
+	if ( defined($error) ) {
+		die( 'Ereshkigal refused "' . $command . '"... ' . $error . "\n" );
 	}
 
-	return $response->{result};
+	return $result;
 } ## end sub _ereshkigal_call
 
 # the kurs this Baphomet feeds... the watched ones, each with a galla, plus
