@@ -38,6 +38,8 @@ A zone lists an address by answering the lookup of it with an address of
 its own out of `127.0.0.0/8`, which one saying why. `codes` narrows the
 listing to the answers you care about.
 
+An IPv4 address written in the `::ffff:` form is asked about as the IPv4 it is.
+
 ## Where it goes
 
 With no `var` it keys on the offender, so it goes below the `ban_var`.

@@ -67,6 +67,9 @@ gate. `on_nxdomain: pass` on a positive gate spells "in my domain, or no
 PTR at all" in one entry. `on_servfail` also governs a forward lookup that
 fails, where `compare` leaves that one name unconfirmed and carries on.
 
+An IPv4 address written in the `::ffff:` form, as a dual stack daemon logs its
+IPv4 clients, is looked up and confirmed as the IPv4 it is.
+
 ## Where it goes
 
 With no `var` it keys on the offender, so it goes below the `ban_var` and

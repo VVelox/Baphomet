@@ -39,6 +39,11 @@ ok( rdns_addr_eq( '1.2.3.4',     '1.2.3.4' ),         'identical v4 addresses ar
 ok( !rdns_addr_eq( '1.2.3.4',    '1.2.3.5' ),         'differing v4 are not' );
 ok( rdns_addr_eq( '2001:db8::1', '2001:DB8:0:0::1' ), 'v6 equal by packed value across spellings' );
 ok( !rdns_addr_eq( '1.2.3.4',    '::1' ),             'no common family is not equal' );
+foreach my $mapped ( '::ffff:1.2.3.4', '::FFFF:1.2.3.4', '::ffff:102:304', '0:0:0:0:0:ffff:1.2.3.4' ) {
+	ok( rdns_addr_eq( '1.2.3.4', $mapped ),  $mapped . ' is equal to the v4 address it is' );
+	ok( rdns_addr_eq( $mapped, '1.2.3.4' ),  '... either way around' );
+	ok( !rdns_addr_eq( $mapped, '1.2.3.5' ), '... and to no other' );
+}
 
 #
 # compile... the defaults, the pass, and a matches that does not compile

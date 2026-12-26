@@ -64,6 +64,8 @@ The fences:
   spray, and the failure mode is always no ban, never a wrong one.
 - Unresolvable names, timeouts, and refusals likewise banish nobody,
   logged and ticked (`dns_failures`, and `hostname_dropped` under `no`).
+- A value with a blank or a control character in it is no hostname, and is
+  dropped whatever the mode, counted in `hostname_dropped`.
 - A hostname is never queued for a ban retry... what a name means changes
   with whoever controls it.
 

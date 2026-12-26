@@ -7,7 +7,7 @@ no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use List::Util            qw( any first );
 use Socket                qw( AF_INET AF_INET6 inet_pton );
-use App::Baphomet::Config qw( ip_family );
+use App::Baphomet::Config qw( ip_family ip_unmapped );
 use App::Baphomet::Shape  qw( check_hash );
 
 our @EXPORT_OK = qw( rdns_addr_eq );
@@ -276,15 +276,17 @@ sub holds {
 =head2 rdns_addr_eq
 
 Compares two address strings for equality by packed value within one
-family, so C<::FFFF:1.2.3.4> spellings and case differences can not dodge
-a forward confirmation. False when the two parse in no common family.
+family, so spellings and case differences can not dodge a forward
+confirmation. A IPv4 mapped IPv6 address, the C<::ffff:1.2.3.4> form, is
+compared as its IPv4 self, a A record never being written so. False when the
+two parse in no common family.
 
     if ( rdns_addr_eq( $left, $right ) ) { ... }
 
 =cut
 
 sub rdns_addr_eq {
-	my ( $left, $right ) = @_;
+	my ( $left, $right ) = map { ip_unmapped($_) } @_;
 
 	foreach my $family ( AF_INET, AF_INET6 ) {
 		my $left_packed  = inet_pton( $family, $left );

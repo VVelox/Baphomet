@@ -224,4 +224,27 @@ feed( $galla, 'realw',    'real.log', '5.5.5.5', 1 );    # real score should be 
 is_deeply( \@sent, [], 'one real hit after two observed ones does not ban' );
 is( $galla->_cmd_accused->{accused}{'5.5.5.5'}{score}, 1, 'the real bucket holds only the real hit' );
 
+#
+# a key left blank is a YAML null, and is a key not set... it neither turns the
+# watcher's observe mode off nor the line out of EVE
+#
+
+{
+	require App::Baphomet::Rule;
+	my $rule_of = sub {
+		my (%keys) = @_;
+		return App::Baphomet::Rule->new(
+			'name' => 'raw/blank',
+			'def'  => { %keys, 'rule_gates' => [ { 'message_regexp' => ['from %%%%SRC%%%%'] }, { 'ban_var' => ['SRC'] } ] }
+		);
+	};
+	is( $rule_of->()->eve_only,                    undef, 'a rule with no eve_only inherits' );
+	is( $rule_of->( 'eve_only' => undef )->eve_only, undef, 'and so does one with it blank' );
+	is( $rule_of->( 'eve_only' => 0 )->eve_only,     0,     'one set false opts out' );
+	is( $rule_of->( 'eve_only' => 1 )->eve_only,     1,     'and one set true opts in' );
+	is( $rule_of->()->eve_line,                    1,     'the line goes to EVE unless told otherwise' );
+	is( $rule_of->( 'eve_line' => undef )->eve_line, 1,     'a blank eve_line not being told' );
+	is( $rule_of->( 'eve_line' => 0 )->eve_line,     0,     'and a false one is' );
+}
+
 done_testing;

@@ -8,7 +8,7 @@ use parent 'App::Baphomet::Gate';
 use List::Util            qw( any );
 use Ref::Util             qw( is_plain_arrayref );
 use Socket                qw( AF_INET AF_INET6 inet_pton );
-use App::Baphomet::Config qw( ip_family );
+use App::Baphomet::Config qw( ip_family ip_unmapped );
 use App::Baphomet::Shape  qw( check_hash );
 
 our @EXPORT_OK = qw( dnsbl_query_name );
@@ -225,7 +225,9 @@ sub holds {
 
 Returns the name a zone is asked about a address by... the address's octets
 reversed for IPv4, its 32 nibbles reversed for IPv6, each a label ahead of
-the zone. Returns undef for a value that is not a address.
+the zone. A IPv4 mapped IPv6 address, the C<::ffff:> form, is asked about as
+its IPv4 self, no zone listing it as anything else. Returns undef for a value
+that is not a address.
 
     my $name = dnsbl_query_name( '192.0.2.7', 'bl.example.org' );      # 7.2.0.192.bl.example.org
     my $name = dnsbl_query_name( '2001:db8::1', 'bl.example.org' );    # 1.0.0.0. ... .8.b.d.0.1.0.0.2.bl.example.org
@@ -235,6 +237,7 @@ the zone. Returns undef for a value that is not a address.
 sub dnsbl_query_name {
 	my ( $address, $zone ) = @_;
 
+	$address = ip_unmapped($address);
 	my $packed = inet_pton( AF_INET, $address );
 	if ( defined($packed) ) {
 		return join( '.', reverse( unpack( 'C4', $packed ) ), $zone );

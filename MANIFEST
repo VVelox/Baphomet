@@ -526,10 +526,12 @@ t/dns-async.t
 t/dns-async-live.t
 t/dns-hostile-names.t
 t/ban-refused.t
+t/forged-hostname.t
 t/galla-bin.t
 t/galla.t
 t/ignore-ips.t
 t/kur-client-async.t
+t/live-hits.t
 t/load-state-helpers.t
 t/manager-fanout-async.t
 t/manager-socket-live.t

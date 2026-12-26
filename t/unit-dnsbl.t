@@ -39,6 +39,9 @@ is(
 	'1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.bl.example.org',
 	'a IPv6 address has its 32 nibbles reversed'
 );
+foreach my $mapped ( '::ffff:192.0.2.7', '::FFFF:192.0.2.7', '::ffff:c000:207' ) {
+	is( dnsbl_query_name( $mapped, 'bl.example.org' ), '7.2.0.192.bl.example.org', $mapped . ' is asked about as the IPv4 it is' );
+}
 is( dnsbl_query_name( 'crawl.example.org', 'bl.example.org' ), undef, 'a value that is no address has no name' );
 
 #

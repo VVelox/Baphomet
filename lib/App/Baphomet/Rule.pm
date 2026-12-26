@@ -683,9 +683,10 @@ sub weight {
 =head2 eve_only
 
 Returns the rule's own C<eve_only> as 0 or 1, or undef when the rule does not
-set it... undef meaning inherit the watcher-resolved setting. When in force
-the rule is in observe mode: its matches are written to EVE but never count
-toward a real ban, and a would-be banish surfaces as an alert instead.
+set it, or has it blank... undef meaning inherit the watcher-resolved setting.
+When in force the rule is in observe mode: its matches are written to EVE but
+never count toward a real ban, and a would-be banish surfaces as an alert
+instead.
 
     my $eve_only = $rule->eve_only;   # undef, 0, or 1
 
@@ -694,7 +695,7 @@ toward a real ban, and a would-be banish surfaces as an alert instead.
 sub eve_only {
 	my ($self) = @_;
 
-	if ( !exists( $self->{def}{eve_only} ) ) {
+	if ( !defined( $self->{def}{eve_only} ) ) {
 		return undef;
 	}
 
@@ -713,7 +714,7 @@ found in, its C<raw>, its C<parsed>, and the line of each stage, else 1.
 sub eve_line {
 	my ($self) = @_;
 
-	return ( exists( $self->{def}{eve_line} ) && !$self->{def}{eve_line} ) ? 0 : 1;
+	return ( defined( $self->{def}{eve_line} ) && !$self->{def}{eve_line} ) ? 0 : 1;
 }
 
 =head2 is_detection

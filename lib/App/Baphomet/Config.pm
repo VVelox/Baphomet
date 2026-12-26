@@ -29,7 +29,7 @@ Version 0.0.1
 our $VERSION = '0.0.1';
 
 our @EXPORT_OK
-	= qw( load_config kur_split check_kur_def resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family pidfile_or_daemonize known_command );
+	= qw( load_config kur_split check_kur_def resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped pidfile_or_daemonize known_command );
 
 # the manager commands a per-command authorization rule may name... the one
 # authority the config checks validate against, so the config and the
@@ -1422,6 +1422,29 @@ sub ip_family {
 	}
 	return $bits == 32 ? 'v4' : 'v6';
 }
+
+=head2 ip_unmapped
+
+Returns a IPv4 mapped IPv6 address, the ::ffff: form however it is spelled, as
+the IPv4 address it really is. Anything else, a value that is no IP included,
+is returned as it is. For what is looked up or compared by address, a dual
+stack daemon writing its IPv4 clients that way.
+
+    my $address = ip_unmapped('::ffff:192.0.2.7');    # '192.0.2.7'
+    my $address = ip_unmapped('2001:db8::1');         # '2001:db8::1'
+
+=cut
+
+sub ip_unmapped {
+	my ($ip) = @_;
+
+	my ( $packed, $bits ) = _pack_ip($ip);
+	if ( !defined($packed) || $bits != 32 ) {
+		return $ip;
+	}
+
+	return inet_ntop( AF_INET, $packed );
+} ## end sub ip_unmapped
 
 =head2 ip_network
 

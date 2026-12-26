@@ -38,7 +38,9 @@ A score of exactly `above` does not hold.
 It reads the weight of each live hit, the shared bucket and each rule's
 own, observe mode's and detection rules' included, with whatever a
 [`weigh`](weigh.md) made of it. A hit a ban already cleared, or one older
-than its rule's `find_time`, is not there to read. The hit this line is
+than its rule's `find_time`, is not read. Where watchers of the kur count with
+different `find_time`s in the shared bucket, the longest of them goes for every
+hit in it, as that is what still counts it. The hit this line is
 about to be is not counted, as its weight is not known until it is.
 
 ## Where it goes

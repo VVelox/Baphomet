@@ -23,7 +23,7 @@ use Sys::Hostname                            ();
 use Ereshkigal::Client                       ();
 use Ereshkigal::IP                           qw( normalize_ip normalize_cidr );
 use App::Baphomet::Config
-	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family );
+	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped );
 use App::Baphomet::Parser      ();
 use App::Baphomet::Primitives  ();
 use App::Baphomet::Rules       ();
@@ -697,6 +697,23 @@ sub new {
 		};
 	} ## end foreach my $watcher_name ( sort( keys( %{$watchers...})))
 
+	# how far back a hit in each bucket still counts... the longest find_time
+	# of what counts in it, so what is read of a bucket is what a next hit in it
+	# would be added to. a rule bucket nothing counts in any more, one restored
+	# from before a config change, goes by the longest of all
+	my @counting       = map { @{ $_->{bindings} } } values( %{ $self->{watchers} } );
+	my $longest_window = max( map { $_->{find_time} } @counting ) // 0;
+	$self->{longest_window} = $longest_window;
+	$self->{shared_window}  = max( map { $_->{find_time} } grep { !$_->{own_bucket} } @counting ) // $longest_window;
+	$self->{rule_windows}   = {};
+	foreach my $binding ( grep { $_->{own_bucket} } @counting ) {
+		$self->{rule_windows}{ $binding->{name} }
+			= max( $binding->{find_time}, $self->{rule_windows}{ $binding->{name} } // 0 );
+	}
+	$self->{subnet_window}
+		= max( map { $_->{settings}{subnet_find_time} // $_->{settings}{find_time} } values( %{ $self->{watchers} } ) )
+		// 0;
+
 	# one pass over the built watchers gathers what the startup checks below
 	# act on... sorted, so the usedns warning names its watchers in a stable
 	# order
@@ -974,19 +991,21 @@ sub checkpoint {
 	# shadow buckets of observe mode are ephemeral and never chiseled. old
 	# three-column rows without a weight restore fine, weighing 1. by and
 	# account are the rule that counted the hit and the account it was about,
-	# either empty when there is none, the account less any newline, a tablet
-	# being read a line at a time
+	# either empty when there is none. a newline is dropped from any of them, a
+	# tablet being read a line at a time, where one would let a logged value
+	# write a row of its own
 	my @counter_lines   = ('ip,hit,weight,rule,by,account');
 	my %counter_buckets = ( '' => $self->{counters}, %{ $self->{rule_counters} } );
 	foreach my $bucket_name ( sort( keys(%counter_buckets) ) ) {
 		foreach my $ip ( sort( keys( %{ $counter_buckets{$bucket_name} } ) ) ) {
 			foreach my $entry ( @{ $counter_buckets{$bucket_name}{$ip} } ) {
-				my $account = ( $entry->[3] // '' ) =~ tr/\r\n//dr;
-				$csv->combine( $ip, $entry->[0], $entry->[1], $bucket_name, $entry->[2] // '', $account );
+				my ( $epoch, $weight, $by, $account ) = @{$entry};
+				$csv->combine( map { s{[\r\n]}{}gr }
+						( $ip, $epoch, $weight, $bucket_name, $by // '', $account // '' ) );
 				push( @counter_lines, $csv->string );
 			}
 		}
-	}
+	} ## end foreach my $bucket_name ( sort( keys(%counter_buckets...)))
 	$self->{tablet}->write( 'counters', \@counter_lines );
 
 	# subnet buckets... family,net,hit_epoch,weight,member one row per live
@@ -3061,7 +3080,7 @@ sub _index_field {
 			$best       = $field;
 			$best_score = $score;
 		}
-	}
+	} ## end foreach my $field ( sort( keys(%pinning) ) )
 
 	return $best;
 } ## end sub _index_field
@@ -4211,6 +4230,45 @@ sub _brand_banished {
 	return;
 } ## end sub _brand_banished
 
+# the buckets hits are counted in, the shared one and each rule's own, with
+# how far back a hit in each still counts. a hit past that is only there till
+# the next one in the bucket or the sweeper clears it, so whatever reads a
+# bucket goes by this.
+#
+# args:
+#   $shadow :: true for the buckets of observe mode and detection rules in
+#              place of the real ones
+#
+# returns:
+#   a list of hash refs, the shared bucket first... hits, address to its array
+#   ref of hits, window, the seconds a hit counts for, and rule, the rule a
+#   bucket is of, undef for the shared one
+#
+# example:
+#   foreach my $counted ( $self->_counting_buckets(0) ) { ... }
+#   # { 'hits' => { '192.0.2.7' => [ [ 1700000000, 1, 'syslog/sshd', 'neti' ] ] },
+#   #   'window' => 600, 'rule' => undef }
+sub _counting_buckets {
+	my ( $self, $shadow ) = @_;
+
+	my $shared   = $shadow ? $self->{shadow_counters}      : $self->{counters};
+	my $of_rules = $shadow ? $self->{shadow_rule_counters} : $self->{rule_counters};
+
+	my @buckets = ( { 'hits' => $shared, 'window' => $self->{shared_window}, 'rule' => undef } );
+	foreach my $rule_name ( keys( %{$of_rules} ) ) {
+		push(
+			@buckets,
+			{
+				'hits'   => $of_rules->{$rule_name},
+				'window' => $self->{rule_windows}{$rule_name} // $self->{longest_window},
+				'rule'   => $rule_name,
+			}
+		);
+	} ## end foreach my $rule_name ( keys( %{$of_rules} ) )
+
+	return @buckets;
+} ## end sub _counting_buckets
+
 # the rules that have hits against a address the galla is still counting,
 # for the breadth gate... out of the shared bucket and the rules' own, real
 # and of observe mode alike. a hit restored from a tablet that did not say
@@ -4227,19 +4285,17 @@ sub _brand_banished {
 sub _rules_hit {
 	my ( $self, $address, $since ) = @_;
 
+	my $now = time;
 	my %rules;
-	foreach my $bucket (
-		$self->{counters},        values( %{ $self->{rule_counters} } ),
-		$self->{shadow_counters}, values( %{ $self->{shadow_rule_counters} } )
-		)
-	{
-		foreach my $hit ( @{ $bucket->{$address} // [] } ) {
+	foreach my $counted ( $self->_counting_buckets(0), $self->_counting_buckets(1) ) {
+		my $after = max( $since, $now - $counted->{window} );
+		foreach my $hit ( @{ $counted->{hits}{$address} // [] } ) {
 			# a hit is [ time, weight, the rule that counted it, the account ]
-			if ( $hit->[0] > $since && defined( $hit->[2] ) ) {
+			if ( $hit->[0] > $after && defined( $hit->[2] ) ) {
 				$rules{ $hit->[2] } = 1;
 			}
 		}
-	} ## end foreach my $bucket ( $self->{counters}, values(...))
+	}
 
 	return [ keys(%rules) ];
 } ## end sub _rules_hit
@@ -4259,19 +4315,17 @@ sub _rules_hit {
 sub _address_score {
 	my ( $self, $address, $since ) = @_;
 
+	my $now   = time;
 	my $score = 0;
-	foreach my $bucket (
-		$self->{counters},        values( %{ $self->{rule_counters} } ),
-		$self->{shadow_counters}, values( %{ $self->{shadow_rule_counters} } )
-		)
-	{
-		foreach my $hit ( @{ $bucket->{$address} // [] } ) {
+	foreach my $counted ( $self->_counting_buckets(0), $self->_counting_buckets(1) ) {
+		my $after = max( $since, $now - $counted->{window} );
+		foreach my $hit ( @{ $counted->{hits}{$address} // [] } ) {
 			# a hit is [ time, weight, the rule that counted it, the account ]
-			if ( $hit->[0] > $since ) {
+			if ( $hit->[0] > $after ) {
 				$score += $hit->[1];
 			}
 		}
-	} ## end foreach my $bucket ( $self->{counters}, values(...))
+	}
 
 	return $score;
 } ## end sub _address_score
@@ -4518,6 +4572,9 @@ sub _rdns_resolver {
 		$self->{rdns_gate_resolver} = {
 			'reverse' => sub {
 				my ($address) = @_;
+				# a ::ffff: address has its PTR under in-addr.arpa, and
+				# Net::DNS only knows that of some spellings of one
+				$address = ip_unmapped($address);
 				return $self->_rdns_cached( 'ptr:' . $address, sub { $self->{dns_reverse}->($address); } );
 			},
 			'forward' => sub {
@@ -5211,7 +5268,9 @@ sub _register_subnet_hit {
 # whose value is a IP passes untouched, and one whose value is a hostname is
 # dropped (no), resolved into one record per address it names (resolve_seen),
 # or passed through to count by the name itself (resolve_ban), where the
-# resolution waits for the threshold over in _ban_hostname.
+# resolution waits for the threshold over in _ban_hostname. a value with a
+# blank or a control character in it is no name any host has, and is dropped
+# whatever the mode.
 #
 # args:
 #   $watcher_name :: the watcher's name, for its usedns setting and the tick
@@ -5241,11 +5300,16 @@ sub _usedns_subjects {
 	my $mode = $self->{watchers}{$watcher_name}{settings}{usedns};
 	my @kept;
 	foreach my $subject ( @{$subjects} ) {
-		if ( defined( ip_family( $subject->{value} ) ) || $mode eq 'resolve_ban' ) {
+		if ( defined( ip_family( $subject->{value} ) ) ) {
 			push( @kept, { %{$subject} } );
 			next;
 		}
-		if ( $mode eq 'resolve_seen' ) {
+		my $is_name = $subject->{value} !~ /[\x00-\x20\x7f]/;
+		if ( $is_name && $mode eq 'resolve_ban' ) {
+			push( @kept, { %{$subject} } );
+			next;
+		}
+		if ( $is_name && $mode eq 'resolve_seen' ) {
 			my $addrs = $self->_resolve_hostname_seen( $subject->{value} );
 			if ( defined($addrs) ) {
 				foreach my $addr ( @{$addrs} ) {
@@ -5254,8 +5318,8 @@ sub _usedns_subjects {
 			}
 			next;
 		}
-		# no... a hostname names nobody banishable, though the match still
-		# wrote to EVE
+		# no, or no name at all... it names nobody banishable, though the
+		# match still wrote to EVE
 		$self->_tick( 'hostname_dropped', $watcher_name );
 	} ## end foreach my $subject ( @{$subjects} )
 
@@ -7042,23 +7106,28 @@ sub _cmd_status {
 	}
 
 	# a IP may live in the shared bucket and per-rule buckets at once...
-	# count each defendant once
-	my %tracked = %{ $self->{counters} };
-	foreach my $rule_name ( keys( %{ $self->{rule_counters} } ) ) {
-		foreach my $ip ( keys( %{ $self->{rule_counters}{$rule_name} } ) ) {
-			$tracked{$ip} = 1;
+	# count each defendant once. hits are held in time order, so the last says
+	# if any still counts
+	my $now = time;
+	my %tracked;
+	foreach my $counted ( $self->_counting_buckets(0) ) {
+		foreach my ( $ip, $hits ) ( %{ $counted->{hits} } ) {
+			if ( @{$hits} && $hits->[-1][0] > $now - $counted->{window} ) {
+				$tracked{$ip} = 1;
+			}
 		}
 	}
+	my $tracked_subnets = grep { @{$_} && $_->[-1][0] > $now - $self->{subnet_window} }
+		map { values( %{$_} ) } values( %{ $self->{subnet_counters} } );
 
 	return {
-		'name'            => $self->{name},
-		'pid'             => $$,
-		'uptime'          => defined( $self->{started} ) ? time - $self->{started} : 0,
-		'watchers'        => $watchers,
-		'stats'           => $self->{stats},
-		'tracked_ips'     => scalar( keys(%tracked) ),
-		'tracked_subnets' => scalar( keys( %{ $self->{subnet_counters}{v4} } ) )
-			+ scalar( keys( %{ $self->{subnet_counters}{v6} } ) ),
+		'name'              => $self->{name},
+		'pid'               => $$,
+		'uptime'            => defined( $self->{started} ) ? time - $self->{started} : 0,
+		'watchers'          => $watchers,
+		'stats'             => $self->{stats},
+		'tracked_ips'       => scalar( keys(%tracked) ),
+		'tracked_subnets'   => $tracked_subnets,
 		'pending_bans'      => [ sort( keys( %{ $self->{pending_bans} } ) ) ],
 		'pending_cidr_bans' => [ sort( keys( %{ $self->{pending_cidr_bans} } ) ) ],
 		'recidive'          => defined( $self->{recidive} ) ? $self->{recidive}{kur} : undef,
@@ -7166,32 +7235,30 @@ sub _cmd_accused {
 	# is racing its own thresholds. each hit is a [epoch, weight] pair, so a
 	# defendant carries both a raw hit count and the weighted score that is
 	# what actually races max_score
+	my $now = time;
 	my %all;
 	my %by_rule;
-	foreach my $ip ( keys( %{ $self->{counters} } ) ) {
-		push( @{ $all{$ip} }, @{ $self->{counters}{$ip} } );
-	}
-	foreach my $rule_name ( keys( %{ $self->{rule_counters} } ) ) {
-		foreach my ( $ip, $hits ) ( %{ $self->{rule_counters}{$rule_name} } ) {
-			if ( !@{$hits} ) {
+	foreach my $counted ( $self->_counting_buckets(0) ) {
+		foreach my ( $ip, $hits ) ( %{ $counted->{hits} } ) {
+			my @live = grep { $_->[0] > $now - $counted->{window} } @{$hits};
+			if ( !@live ) {
 				next;
 			}
-			push( @{ $all{$ip} }, @{$hits} );
-			$by_rule{$ip}{$rule_name} = {
-				'hits'  => scalar( @{$hits} ),
-				'score' => _score_of($hits),
-				'first' => $hits->[0][0],
-				'last'  => $hits->[-1][0],
-			};
-		} ## end foreach my ( $ip, $hits ) ( %{ $self->{rule_counters...}})
-	} ## end foreach my $rule_name ( keys( %{ $self->{rule_counters...}}))
+			push( @{ $all{$ip} }, @live );
+			if ( defined( $counted->{rule} ) ) {
+				$by_rule{$ip}{ $counted->{rule} } = {
+					'hits'  => scalar(@live),
+					'score' => _score_of( \@live ),
+					'first' => $live[0][0],
+					'last'  => $live[-1][0],
+				};
+			}
+		} ## end foreach my ( $ip, $hits ) ( %{ $counted->{hits}...})
+	} ## end foreach my $counted ( $self->_counting_buckets(...))
 
 	my $accused = {};
 	foreach my $ip ( keys(%all) ) {
 		my @hits = sort { $a->[0] <=> $b->[0] } @{ $all{$ip} };
-		if ( !@hits ) {
-			next;
-		}
 		$accused->{$ip} = {
 			'hits'  => scalar(@hits),
 			'score' => _score_of( \@hits ),

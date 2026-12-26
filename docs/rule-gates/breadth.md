@@ -37,8 +37,10 @@ any one other has a live hit.
 
 It reads the hits the galla is counting, the shared bucket and each rule's
 own, observe mode's and detection rules' included. So a hit a ban already
-cleared, or one older than its rule's `find_time`, is not there to read,
-and `seconds` past the longest `find_time` reads no further back. The
+cleared, or one older than its rule's `find_time`, is not read,
+and `seconds` past the longest `find_time` reads no further back. Where
+watchers of the kur count with different `find_time`s in the shared bucket, the
+longest of them goes for every hit in it. The
 rule's own hit on this line is counted, though it is not in the counts yet.
 
 ## Where it goes
