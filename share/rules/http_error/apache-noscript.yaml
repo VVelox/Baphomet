@@ -7,7 +7,13 @@
 # counts, and newer mod_cgi words the miss as "stderr from <script>: script
 # not found or unable to stat" (fail2ban a511f9e3). The script path has to end
 # on a word boundary, so cgi-binary and the like are not taken for it.
-rev: 3
+#
+# Save for cgi-bin, it is the last name of the path that has to be a script. A
+# directory on the way may read as one as well, and under a site in
+# /var/www/example.pl/ every missing favicon would count. The path is taken to
+# hold no space, so it can not run on into the referer behind it, which often is
+# a honest .php page.
+rev: 4
 msg: "[APACHE] request for missing script"
 severity: medium
 classtype: web-application-attack
@@ -15,9 +21,9 @@ rule_gates:
   - level:
       - error
   - message_regexp:
-      - '^(?:[Ff]ile does not exist|[Ss]cript not found or unable to stat): /\S*(?:php(?:[45]|[.-]cgi)?|\.asp|\.exe|\.pl|\bcgi-bin)\b'
-      - '^script ''/\S*(?:php(?:[45]|[.-]cgi)?|\.asp|\.exe|\.pl|\bcgi-bin)\b\S*'' (?:script )?(?:does not exist|not found or unable to stat)'
-      - '^stderr from /\S*(?:php(?:[45]|[.-]cgi)?|\.asp|\.exe|\.pl|\bcgi-bin)\b\S* (?:script )?(?:does not exist|not found or unable to stat)'
+      - '^(?:[Ff]ile does not exist|[Ss]cript not found or unable to stat): /(?:\S*\bcgi-bin\b|(?:\S*/)?(?:php[45]?(?:[.-]cgi)?|[^\s/]*\.(?:php[45]?|asp|exe|pl)(?:~|\.(?:bak|old|orig|save|txt))?)(?=[\s,]|$))'
+      - '^script ''/(?:\S*\bcgi-bin\b\S*|(?:\S*/)?(?:php[45]?(?:[.-]cgi)?|[^\s/]*\.(?:php[45]?|asp|exe|pl)(?:~|\.(?:bak|old|orig|save|txt))?))'' (?:script )?(?:does not exist|not found or unable to stat)'
+      - '^stderr from /(?:\S*\bcgi-bin\b\S*|(?:\S*/)?(?:php[45]?(?:[.-]cgi)?|[^\s/]*\.(?:php[45]?|asp|exe|pl)(?:~|\.(?:bak|old|orig|save|txt))?):?) (?:script )?(?:does not exist|not found or unable to stat)'
       - '^[Gg]ot error ''[Pp]rimary script unknown(?:\\n)?'''
   - ban_var: [ client ]
   - mark:
@@ -64,7 +70,52 @@ tests:
       found: 1
       data:
         client: "192.0.2.6"
+    # each of the extensions, a backup of one, and php itself
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/example.pl/setup.pl'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/scripts/root.exe, referer: http://www.example.com/'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/site/login.asp'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/site/config.php.bak'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/site/php'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] script ''/var/www/timthumb.php'' not found or unable to stat'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] stderr from /var/www/site/old.pl: script not found or unable to stat'
+      found: 1
+      data:
+        client: "192.0.2.7"
   negative:
+    # a site in a directory that reads as a script, and a page of one as the referer
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/example.pl/favicon.ico'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/php/logo.png'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/site/logo-php.png'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/site/favicon.ico, referer: http://www.example.com/index.php'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/site/favicon.ico, referer: http://www.example.com/cgi-bin/a'
+      found: 0
+      undefed: ["client"]
     # cgi-bin as only the start of a word is not the directory
     - message: '[Wed Jul 30 16:43:28.000000 2025] [core:error] [pid 1:tid 2] [client 192.0.2.7:33572] AH00128: File does not exist: /var/www/cgi-binary'
       found: 0

@@ -5,7 +5,17 @@
 # fail2ban apache-botsearch filter with the path vocabulary of
 # botsearch-common.conf expanded inline, translated to Baphomet and
 # simplified. The webroot is /var/www/, matching the fail2ban default.
-rev: 2
+#
+# The word has to be in the last name of the path. A site may be in a
+# directory named from the vocabulary, such as /var/www/mail.example.com/,
+# and with more behind it that is all it is, as Apache stops at the first
+# name that is missing. cgi-bin is the exception, being where scripts are
+# looked for and never a site.
+#
+# mail starts plenty of honest names, so it has to be a name with no
+# extension, which leaves out mail.png and the broken mailto: links
+# crawlers ask for.
+rev: 3
 msg: "[APACHE] bot probe for missing admin panel"
 severity: medium
 classtype: web-application-attack
@@ -16,8 +26,8 @@ rule_gates:
   - level:
       - error
   - message_regexp:
-      - '^(?:File does not exist|script not found or unable to stat): /var/www/\/?(?:roundcube|(?:ext)?mail|horde|(?:v-?)?webmail|(?:typo3/|xampp/|admin/)?(?:pma|(?:php)?[Mm]y[Aa]dmin)|wp-(?:login|signup|admin)\.php|cgi-bin|mysqladmin)[^,]*(?:, referer: \S+)?\s*$'
-      - '^script ''/var/www/\/?(?:roundcube|(?:ext)?mail|horde|(?:v-?)?webmail|(?:typo3/|xampp/|admin/)?(?:pma|(?:php)?[Mm]y[Aa]dmin)|wp-(?:login|signup|admin)\.php|cgi-bin|mysqladmin)[^,]*'' not found or unable to stat(?:, referer: \S+)?\s*$'
+      - '^(?:File does not exist|script not found or unable to stat): /var/www/\/?(?:(?:roundcube|horde|(?:v-?)?webmail|(?:typo3/|xampp/|admin/)?(?:pma|(?:php)?[Mm]y[Aa]dmin)|wp-(?:login|signup|admin)\.php|mysqladmin)[^,/]*/?|(?:ext)?mail[\w-]*/?|cgi-bin(?:/[^,]*)?)(?:, referer: \S+)?\s*$'
+      - '^script ''/var/www/\/?(?:(?:roundcube|horde|(?:v-?)?webmail|(?:typo3/|xampp/|admin/)?(?:pma|(?:php)?[Mm]y[Aa]dmin)|wp-(?:login|signup|admin)\.php|mysqladmin)[^,/]*/?|(?:ext)?mail[\w-]*/?|cgi-bin(?:/[^,]*)?)'' not found or unable to stat(?:, referer: \S+)?\s*$'
   - ban_var: [ client ]
   - mark:
       name: exploit_attempt
@@ -52,7 +62,41 @@ tests:
       found: 1
       data:
         client: "176.102.37.56"
+    # a version behind the word, a word in a directory, and a script in cgi-bin
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/phpMyAdmin-2.8.2.3'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/admin/pma/'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] script not found or unable to stat: /var/www/cgi-bin/php4'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/mails, referer: http://www.example.com/a/b'
+      found: 1
+      data:
+        client: "192.0.2.7"
   negative:
+    # a site in a directory named from the vocabulary
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/mail.example.com/favicon.ico'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/webmail/favicon.ico, referer: http://www.example.com/'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] script ''/var/www/roundcube/old.php'' not found or unable to stat'
+      found: 0
+      undefed: ["client"]
+    # and honest names starting with mail
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/mail.png'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/mailto:neti@example.com'
+      found: 0
+      undefed: ["client"]
     # mail.php is not directly under the webroot, so not the vocabulary
     - message: '[Fri Jan 03 14:50:39 2014] [error] [client 92.43.20.165] script ''/var/www/forum/mail.php'' not found or unable to stat'
       found: 0
