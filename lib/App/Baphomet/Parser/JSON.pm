@@ -58,6 +58,8 @@ Flattening details...
 
     - Arrays flatten with numeric indices... tags.0, tags.1.
 
+    - Strings are UTF-8 bytes, a \u escape in one included.
+
     - JSON booleans become 1 and 0.
 
     - JSON nulls are skipped, so a null field counts as absent.

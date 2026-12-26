@@ -111,6 +111,10 @@ default-insensitive matching, and a Sigma `|cased` field is just the
 default. It applies to the string ops and to `re`, and is an error on the
 numeric and cidr ops, where it means nothing.
 
+Values are compared as UTF-8 bytes, whatever parser read the line. A rule may
+name `josé` and match it, but `nocase` folds only ASCII letters, and that `é`
+is two bytes to `length` and to a `.` in a regexp.
+
 The `decode` transforms are `base64`, `base64offset` (the three alignment
 candidates), `utf16le` / `utf16be` / `utf16` (`wide` being an alias for
 `utf16le`), `windash`, `url`, `lower`, and `upper`. A transform that can not

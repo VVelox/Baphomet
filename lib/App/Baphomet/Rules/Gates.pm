@@ -168,7 +168,8 @@ my %PREDICATE_STR_OPS = (
 # the decode transforms, each string -> zero or more candidate strings, run
 # left to right over a field value before the operator so an obfuscated payload
 # is compared decoded. a transform that can not decode yields no candidate and
-# that branch drops. base64offset yields the three alignment candidates
+# that branch drops. base64offset yields the three alignment candidates. the
+# utf16 ones hand back UTF-8 bytes, which is what they are compared against
 our %PREDICATE_TRANSFORMS = (
 	'lower' => sub { return ( lc( $_[0] ) ); },
 	'upper' => sub { return ( uc( $_[0] ) ); },
@@ -179,8 +180,9 @@ our %PREDICATE_TRANSFORMS = (
 	},
 	'windash' => sub {
 		my $string = $_[0];
-		# the unicode dash variants a Windows flag accepts, folded to ascii -
-		$string =~ s/[\x{2010}\x{2011}\x{2012}\x{2013}\x{2014}\x{2015}]/-/g;
+		# the unicode dash variants a Windows flag accepts, U+2010 through
+		# U+2015 as the UTF-8 bytes a value holds them in, folded to ascii -
+		$string =~ s/\xe2\x80[\x90-\x95]/-/g;
 		return ($string);
 	},
 	'base64' => sub {
@@ -207,17 +209,17 @@ our %PREDICATE_TRANSFORMS = (
 	},
 	'utf16le' => sub {
 		my $d;
-		eval { $d = Encode::decode( 'UTF-16LE', $_[0], Encode::FB_CROAK() ); };
+		eval { $d = Encode::encode_utf8( Encode::decode( 'UTF-16LE', $_[0], Encode::FB_CROAK() ) ); };
 		return defined($d) ? ($d) : ();
 	},
 	'utf16be' => sub {
 		my $d;
-		eval { $d = Encode::decode( 'UTF-16BE', $_[0], Encode::FB_CROAK() ); };
+		eval { $d = Encode::encode_utf8( Encode::decode( 'UTF-16BE', $_[0], Encode::FB_CROAK() ) ); };
 		return defined($d) ? ($d) : ();
 	},
 	'utf16' => sub {
 		my $d;
-		eval { $d = Encode::decode( 'UTF-16', $_[0], Encode::FB_CROAK() ); };
+		eval { $d = Encode::encode_utf8( Encode::decode( 'UTF-16', $_[0], Encode::FB_CROAK() ) ); };
 		return defined($d) ? ($d) : ();
 	},
 );

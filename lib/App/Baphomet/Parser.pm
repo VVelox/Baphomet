@@ -4,7 +4,7 @@ use v5.40;
 # log data is raw bytes of unknown encoding... under unicode_strings \s, \w,
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
-use Ref::Util                          qw( is_plain_hashref );
+use Ref::Util                          qw( is_plain_arrayref is_plain_hashref );
 use App::Baphomet::Parser::ApacheError ();
 use App::Baphomet::Parser::BSDSyslog   ();
 use App::Baphomet::Parser::HTTPAccess  ();
@@ -236,6 +236,9 @@ Decodes a line expected to be a JSON object, returning the hash or undef
 for anything else... undef, not brace-led, unparsable, or parsing to a
 non-hash. The shared prologue of the JSON-shaped parsers.
 
+What it returns is UTF-8 bytes, keys and values both, as the text parsers
+return, so the one name is the same string whichever parser read it.
+
     my $decoded = App::Baphomet::Parser::decode_json_line($line);
 
 =cut
@@ -253,8 +256,51 @@ sub decode_json_line {
 		return undef;
 	}
 
+	# only a line with a non-ASCII byte or a \u escape can decode to a
+	# non-ASCII character, so every other one is spared the walk
+	if ( $line =~ /[^\x00-\x7f]/ || index( $line, '\u' ) >= 0 ) {
+		return utf8_bytes($decoded);
+	}
+
 	return $decoded;
 } ## end sub decode_json_line
+
+=head2 utf8_bytes
+
+Returns a copy of a decoded structure with every string in it, hash keys
+included, encoded to UTF-8 bytes. JSON and YAML decode to characters while a
+log line is bytes, and the two never compare equal past ASCII. Numbers,
+booleans, and undef are left as they are.
+
+    - node :: The decoded value... a hash ref, array ref, or scalar. Has to
+          be characters, as bytes would be encoded a second time.
+
+    my $bytes = App::Baphomet::Parser::utf8_bytes( { 'user' => "jos\x{e9}" } );
+    # { 'user' => "jos\xc3\xa9" }
+
+=cut
+
+sub utf8_bytes {
+	my ($node) = @_;
+
+	if ( is_plain_hashref($node) ) {
+		my %bytes;
+		foreach my $key ( keys( %{$node} ) ) {
+			my $value = utf8_bytes( $node->{$key} );
+			utf8::encode($key);
+			$bytes{$key} = $value;
+		}
+		return \%bytes;
+	}
+	if ( is_plain_arrayref($node) ) {
+		return [ map { utf8_bytes($_) } @{$node} ];
+	}
+	if ( defined($node) && ref($node) eq '' && $node =~ /[^\x00-\x7f]/ ) {
+		utf8::encode($node);
+	}
+
+	return $node;
+} ## end sub utf8_bytes
 
 =head2 known_parsers
 

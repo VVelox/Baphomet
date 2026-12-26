@@ -626,4 +626,5 @@ t/unit-offense.t
 t/unit-rule-index.t
 t/unit-gate-code.t
 t/usedns.t
+t/utf8-bytes.t
 t/weighted.t
