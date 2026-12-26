@@ -12,6 +12,9 @@
 #
 #   baphomet_config="/usr/local/etc/baphomet/config.toml"
 
+# rc runs this with neither of these on the PATH
+export PATH=$PATH:/usr/local/bin:/usr/local/sbin
+
 . /etc/rc.subr
 
 name="baphomet"
@@ -25,6 +28,6 @@ load_rc_config $name
 pidfile="/var/run/baphomet/pid"
 start_cmd="/usr/local/bin/baphomet start --config ${baphomet_config}"
 stop_cmd="/usr/local/bin/baphomet stop --config ${baphomet_config}"
-status_cmd="/usr/local/bin/baphomet status"
+status_cmd="/usr/local/bin/baphomet status --config ${baphomet_config}"
 
 run_rc_command "$1"

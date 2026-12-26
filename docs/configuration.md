@@ -44,12 +44,14 @@ Each setting's default, where it has one, is a nested `default` item.
   - default :: `/usr/local/etc/baphomet/groups`
 - `ereshkigal_socket` :: The Ereshkigal manager socket bans are sent to.
   - default :: `/var/run/ereshkigal/socket`
-- `galla_bin` :: The galla bin the manager spawns workers with. The bare
-  default finds it on the manager's PATH; set a full path when the manager
-  runs under a stripped environment, as under some service supervisors.
+- `galla_bin` :: The galla bin the manager spawns workers with. A bare name
+  is looked for beside the `baphomet` script, where it is installed, and then
+  on the manager's PATH; set a full path when it is in neither.
   - default :: `galla`
 - `journalctl_bin` :: The journalctl bin a galla reads journal watchers
-  with. Same PATH note as `galla_bin`.
+  with. A bare name is found on the galla's PATH, which it has from the
+  manager; set a full path when the manager runs under a stripped environment,
+  as under some service supervisors.
   - default :: `journalctl`
 - `timeout` :: Timeout in seconds for socket calls, both to gallas and to
   Ereshkigal.

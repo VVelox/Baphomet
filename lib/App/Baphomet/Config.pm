@@ -127,7 +127,8 @@ Top level keys are as below.
     - ereshkigal_socket :: The Ereshkigal manager socket bans are sent to.
         Default :: /var/run/ereshkigal/socket
 
-    - galla_bin :: The galla bin to spawn workers with.
+    - galla_bin :: The galla bin to spawn workers with. A bare name is
+          looked for beside the baphomet script, then on the PATH.
         Default :: galla
 
     - journalctl_bin :: The journalctl to read journal watchers with.

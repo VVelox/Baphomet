@@ -27,16 +27,20 @@ our $VERSION = '0.0.1';
     baphomet stop
     baphomet stop --no-wait
     baphomet stop --timeout 10
+    baphomet stop --config /some/other/config.toml
 
 =head1 DESCRIPTION
 
 Asks the Baphomet manager, over its socket, to stop all its gallas and
-then itself, via the C<stop> command. The stop is asynchronous on the
-manager's side, so by default this waits for the manager's PID to exit,
-up to C<--timeout> seconds or else the config's C<timeout>, falling back
-to 30 when the config can not be read. That keeps a restart from racing
-the still-present PID file. C<--no-wait> returns as soon as the stop is
-acknowledged.
+then itself, via the C<stop> command. The manager is the one the config is
+for, its socket being under the C<run_base_dir> there, unless the global
+C<--socket> names one. A C<--config> that can not be read stops nothing.
+
+The stop is asynchronous on the manager's side, so by default this waits
+for the manager's PID to exit, up to C<--timeout> seconds or else the
+config's C<timeout>, falling back to 30 when the config can not be read.
+That keeps a restart from racing the still-present PID file. C<--no-wait>
+returns as soon as the stop is acknowledged.
 
 =head1 METHODS
 
@@ -66,11 +70,15 @@ sub usage_desc { return '%c stop %o'; }
 
 sub opt_spec {
 	return (
-		[ 'config=s',  'path of the config file', { default => '/usr/local/etc/baphomet/config.toml' } ],
+		[
+			'config=s',
+			'path of the config file of the manager to stop',
+			{ default => '/usr/local/etc/baphomet/config.toml' }
+		],
 		[ 'timeout=i', 'seconds to wait for the manager to exit, 0 to not wait' ],
 		[ 'no-wait',   'return as soon as the stop is acknowledged, without waiting for exit' ],
 	);
-}
+} ## end sub opt_spec
 
 sub validate_args {
 	my ( $self, $opt, $args ) = @_;
@@ -85,7 +93,7 @@ sub validate_args {
 sub execute {
 	my ( $self, $opt, $args ) = @_;
 
-	my $result = $self->app->manager_call('stop');
+	my $result = $self->app->manager_call( 'stop', undef, $self->app->config_socket($opt) );
 
 	# the stop is asynchronous... the manager acknowledges, then shuts down a
 	# beat later. wait for the process to actually die so a following start,

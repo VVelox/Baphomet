@@ -10,9 +10,9 @@ baphomet [B<-s> <socket>] <command> [<args>]
 
 baphomet start [B<--config>=<config>] [B<-f>|B<--foreground>]
 
-baphomet stop
+baphomet stop [B<--config>=<config>]
 
-baphomet status [B<--all>] [<galla>]
+baphomet status [B<--config>=<config>] [B<--all>] [<galla>]
 
 baphomet check_rules [B<--config>=<config>] [B<--rules-dir>=<dir>] [<rule> ...]
 

@@ -24,6 +24,7 @@ our $VERSION = '0.0.1';
     baphomet status
     baphomet status --all
     baphomet status sshd
+    baphomet status --config /some/other/config.toml
 
 =head1 DESCRIPTION
 
@@ -31,7 +32,9 @@ Asks the Baphomet manager, over its socket, for its status. With no args
 it is the manager's own status and the up or down state of each galla,
 via the C<status> command. C<--all> adds each galla's full status block,
 via C<status_all>, and a galla name shows the full status of just that
-one, via C<status_galla>. The manager must be running.
+one, via C<status_galla>. The manager must be running. It is the one the
+config is for, its socket being under the C<run_base_dir> there, unless the
+global C<--socket> names one.
 
 =head1 METHODS
 
@@ -58,8 +61,15 @@ sub description {
 sub usage_desc { return '%c status %o [galla]'; }
 
 sub opt_spec {
-	return ( [ 'all', 'include the full status of every galla' ], );
-}
+	return (
+		[ 'all', 'include the full status of every galla' ],
+		[
+			'config=s',
+			'path of the config file of the manager to ask',
+			{ default => '/usr/local/etc/baphomet/config.toml' }
+		],
+	);
+} ## end sub opt_spec
 
 sub validate_args {
 	my ( $self, $opt, $args ) = @_;
@@ -77,13 +87,15 @@ sub validate_args {
 sub execute {
 	my ( $self, $opt, $args ) = @_;
 
+	my $socket = $self->app->config_socket($opt);
+
 	my $result;
 	if ( @{$args} ) {
-		$result = $self->app->manager_call( 'status_galla', { 'name' => $args->[0] } );
+		$result = $self->app->manager_call( 'status_galla', { 'name' => $args->[0] }, $socket );
 	} elsif ( $opt->all ) {
-		$result = $self->app->manager_call('status_all');
+		$result = $self->app->manager_call( 'status_all', undef, $socket );
 	} else {
-		$result = $self->app->manager_call('status');
+		$result = $self->app->manager_call( 'status', undef, $socket );
 	}
 
 	print JSON::MaybeXS->new( 'pretty' => 1, 'canonical' => 1 )->encode($result);

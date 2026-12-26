@@ -7,6 +7,7 @@ no feature 'unicode_strings';
 use Ref::Util  qw( is_plain_arrayref is_plain_hashref );
 use List::Util qw( any min none );
 use base 'Error::Helper';
+use FindBin                                          ();
 use POE                                              qw( Wheel::Run );
 use POE::Component::Server::JSONUnix                 ();
 use POE::Component::Server::JSONUnix::Client         ();
@@ -153,6 +154,17 @@ sub new {
 		$self->{$item} = $config->{$item};
 	}
 	$self->{socket_mode} = oct( '' . $config->{socket_mode} );
+
+	# a bare galla_bin is looked for beside the baphomet script first, galla
+	# being installed next to it. the PATH of a service manager may well not
+	# have that dir... the one FreeBSD's rc gives has no /usr/local/bin, which
+	# would have every galla fail to exec and respawn for good
+	if ( $self->{galla_bin} !~ m{/} ) {
+		my $sibling = $FindBin::RealBin . '/' . $self->{galla_bin};
+		if ( -f $sibling && -x $sibling ) {
+			$self->{galla_bin} = $sibling;
+		}
+	}
 
 	# default to the default group of the root user... wheel on the BSDs, root on Linux
 	if ( !defined( $self->{socket_group} ) ) {
@@ -729,7 +741,7 @@ sub _neti_command_rule {
 	return \%rule;
 } ## end sub _neti_command_rule
 
-# the argv a galla is spawned with... the configured galla_bin kept in the
+# the argv a galla is spawned with... the galla_bin new settled on, kept in the
 # foreground, so POE::Wheel::Run holds its stdio and can reap it, and pointed
 # at the same config the manager loaded.
 #
@@ -741,7 +753,7 @@ sub _neti_command_rule {
 #
 # example:
 #   my @cmd = $self->_build_galla_cmd('sshd');
-#   # ( 'galla', '--foreground', '--name', 'sshd',
+#   # ( '/usr/local/bin/galla', '--foreground', '--name', 'sshd',
 #   #   '--config', '/usr/local/etc/baphomet/config.toml' )
 sub _build_galla_cmd {
 	my ( $self, $name ) = @_;

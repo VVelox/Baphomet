@@ -509,6 +509,7 @@ t/active-time.t
 t/ban-not-internal.t
 t/claytablet-file.t
 t/claytablet-redis.t
+t/cli-socket.t
 t/cli.t
 t/commands.t
 t/country.t
@@ -525,6 +526,7 @@ t/dns-async.t
 t/dns-async-live.t
 t/dns-hostile-names.t
 t/ban-refused.t
+t/galla-bin.t
 t/galla.t
 t/ignore-ips.t
 t/kur-client-async.t

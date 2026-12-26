@@ -3,7 +3,10 @@
 The `baphomet` CLI is a App::Cmd app... `baphomet help` lists the commands
 and `baphomet help <command>` details one. The commands that talk to the
 running manager do so over its unix socket, by default
-`/var/run/baphomet/socket`, overridable via `-s`/`--socket`.
+`/var/run/baphomet/socket`, overridable via `-s`/`--socket`. `stop` and
+`status` also take the `--config` the manager was started with, and find its
+socket by the `run_base_dir` there. A `--config` they can not read is an error,
+so a `stop` never reaches a Baphomet it was not told to.
 
 ## Loosing and quieting the galla
 
@@ -23,6 +26,9 @@ baphomet stop
 # do not wait for the exit, or cap the wait
 baphomet stop --no-wait
 baphomet stop --timeout 10
+
+# stop the one started with a different config
+baphomet stop --config /some/other/config.toml
 ```
 
 `start` fails fast... every kur def is checked and every referenced rule is
