@@ -10,9 +10,9 @@ use File::Temp   qw( tempdir );
 use MIME::Base64 qw( encode_base64 );
 use Encode       ();
 
-use Log::Parser                 ();
-use App::Baphomet::Rules        ();
-use App::Baphomet::Gate::digest qw( digest_of );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
+use Log::Gate::digest    qw( digest_of );
 
 my $key = 'a key of sixteen bytes or more';
 

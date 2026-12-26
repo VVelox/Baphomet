@@ -92,7 +92,7 @@ contributes no field... it is there so a pattern can lean on a curated,
 tested regexp for a timestamp or a username instead of hand-rolling it. The
 library is [Log-Munger](https://github.com/LilithSec/Log-Munger)'s `base`
 primitives, resolved through
-[`App::Baphomet::Primitives`](https://metacpan.org/pod/App::Baphomet::Primitives)
+[`Log::Gate::Primitives`](https://metacpan.org/pod/Log::Gate::Primitives)
 the first time a rule reaches for a fragment, then cached under the galla's
 tablet dir and re-resolved only when the Log-Munger version or its `base`
 file changes. So the parse-and-template cost is paid once for the fleet,

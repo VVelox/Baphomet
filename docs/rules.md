@@ -1291,7 +1291,7 @@ dies when a galla binds the rule to a watcher.
 
 - not a hash of one key :: A `rule_gates` entry has to be a hash whose one
   key is the gate type. An empty or missing list is refused too.
-- an unknown type :: The key names no class under `App::Baphomet::Gate`.
+- an unknown type :: The key names no class under `Log::Gate`.
 - an unknown or ill-formed option :: A key the gate does not take, one it
   needs and lacks, a value of the wrong kind, or two options that exclude
   each other.
@@ -1738,7 +1738,7 @@ The axes underneath that table:
 The rest of this page is one section per type. See
 [`App::Baphomet::Rule`](https://metacpan.org/pod/App::Baphomet::Rule) and
 the class of each gate,
-[`App::Baphomet::Gate::daemons`](https://metacpan.org/pod/App::Baphomet::Gate::daemons)
+[`Log::Gate::daemons`](https://metacpan.org/pod/Log::Gate::daemons)
 and the like, for the full reference.
 
 ## syslog rules

@@ -63,5 +63,5 @@ The reference docs live in the modules themselves...
 - [`App::Baphomet::Config`](https://metacpan.org/pod/App::Baphomet::Config) ... every config setting.
 - [`App::Baphomet::Rules`](https://metacpan.org/pod/App::Baphomet::Rules) ... rule loading.
 - [`App::Baphomet::Rule`](https://metacpan.org/pod/App::Baphomet::Rule) ... the rule format.
-- [`App::Baphomet::Gate`](https://metacpan.org/pod/App::Baphomet::Gate) ... the gates, each type a class of its own under it.
+- [`Log::Gate`](https://metacpan.org/pod/Log::Gate) ... the gates, each type a class of its own under it.
 - [`Log::Parser`](https://metacpan.org/pod/Log::Parser) ... the parsers and what they extract.

@@ -20,8 +20,8 @@ BEGIN {
 	}
 }
 
-use App::Baphomet::Galla  ();
-use Log::Parser           ();
+use App::Baphomet::Galla ();
+use Log::Parser          ();
 
 my $dir = tempdir( CLEANUP => 1 );
 make_path( $dir . '/rules/syslog', $dir . '/run', $dir . '/cache' );
@@ -305,7 +305,7 @@ subtest '_load_mark_stream' => sub {
 subtest '_load_context' => sub {
 	my @restored;
 	no warnings 'redefine';
-	local *App::Baphomet::Rule::restore_state = sub {
+	local *Log::Gate::Rule::restore_state = sub {
 		my ( undef, $state, $ts ) = @_;
 		push( @restored, { state => $state, ts => $ts } );
 		return;

@@ -3,10 +3,10 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use File::Temp qw( tempdir );
-use File::Path qw( make_path );
-use Log::Parser           ();
-use App::Baphomet::Rules  ();
+use File::Temp           qw( tempdir );
+use File::Path           qw( make_path );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
 
 # the generic gate / selections / keywords, now on the http and http_error
 # types too, over their parsed request and error fields

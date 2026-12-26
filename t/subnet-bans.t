@@ -14,7 +14,8 @@ BEGIN {
 	}
 }
 
-use App::Baphomet::Config qw( load_config check_kur_def ip_network ip_family );
+use App::Baphomet::Config qw( load_config check_kur_def );
+use Log::Gate::IP         qw( ip_network ip_family );
 use App::Baphomet::Galla  ();
 
 my $dir = tempdir( CLEANUP => 1 );

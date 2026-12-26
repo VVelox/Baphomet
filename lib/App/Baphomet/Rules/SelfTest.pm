@@ -4,14 +4,14 @@ use v5.40;
 # log data is raw bytes of unknown encoding... under unicode_strings \s, \w,
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
-use Exporter              qw( import );
-use Ref::Util             qw( is_plain_arrayref is_plain_hashref );
-use List::Util            qw( all any );
-use App::Baphomet::Marks  qw( join_key );
-use Log::Parser           ();
-use App::Baphomet::Shape  qw( is_kind is_non_negative_int );
-use App::Baphomet::Tracks qw( track_get );
-use App::Baphomet::Gate   qw( bind_rule_gates walk_offense );
+use Exporter          qw( import );
+use Ref::Util         qw( is_plain_arrayref is_plain_hashref );
+use List::Util        qw( all any );
+use Log::Gate::Marks  qw( join_key );
+use Log::Parser       ();
+use Log::Gate::Shape  qw( is_kind is_non_negative_int );
+use Log::Gate::Tracks qw( track_get );
+use Log::Gate         qw( bind_rule_gates walk_offense );
 
 our @EXPORT_OK = qw( run_tests );
 
@@ -49,7 +49,7 @@ L<https://github.com/LilithSec/Baphomet/blob/main/docs/rules.md#tests>.
 L</run_tests> takes the rule as its first argument and
 L<App::Baphomet::Rule> imports it, which makes it a method of every rule.
 It takes each line down the rule's gates the same way the galla does, with
-L<App::Baphomet::Rule/walk_line> and L<App::Baphomet::Gate/walk_offense>,
+L<Log::Gate::Rule/walk_line> and L<Log::Gate/walk_offense>,
 so the self-test can not drift from the engine.
 
 =head1 FUNCTIONS
@@ -86,7 +86,7 @@ found_after?, marks_after?, tracked_after?} >> to steer it and assert
 mid-run.
 
 The gates are bound and asked as the galla binds and asks them, through
-L<App::Baphomet::Gate>. One that can not judge with out something no
+L<Log::Gate>. One that can not judge with out something no
 fixture stands in for goes unjudged, which namtar_list and active_time
 always do, their lists and windows being config a rule file has none of.
 
@@ -945,7 +945,7 @@ sub _test_store_entry_malformed {
 #           compound's parts
 #
 # returns:
-#   a two item list, the store key, as App::Baphomet::Marks makes one, and
+#   a two item list, the store key, as Log::Gate::Marks makes one, and
 #   the shown key, which for a plain key is the string itself.
 #
 # example:

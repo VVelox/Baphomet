@@ -22,18 +22,19 @@ use Socket                                   qw( AF_INET AF_INET6 inet_pton );
 use Sys::Hostname                            ();
 use Ereshkigal::Client                       ();
 use Ereshkigal::IP                           qw( normalize_ip normalize_cidr );
+use Log::Gate::IP                            qw( compile_networks ip_in_networks ip_network ip_family ip_unmapped );
 use App::Baphomet::Config
-	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config check_rule_config_names read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped );
-use Log::Parser                ();
-use App::Baphomet::Primitives  ();
-use App::Baphomet::Rules       ();
-use App::Baphomet::Marks       ();
-use App::Baphomet::Tracks      ();
-use App::Baphomet::Gate        ();
-use App::Baphomet::Gate::dnsbl ();
-use App::Baphomet::Namtar      ();
-use App::Baphomet::ClayTablet  ();
-use App::Baphomet::LogDrek     qw( log_drek );
+	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config check_rule_config_names read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join );
+use Log::Parser               ();
+use Log::Gate::Primitives     ();
+use App::Baphomet::Rules      ();
+use Log::Gate::Marks          ();
+use Log::Gate::Tracks         ();
+use Log::Gate                 ();
+use Log::Gate::dnsbl          ();
+use App::Baphomet::Namtar     ();
+use App::Baphomet::ClayTablet ();
+use App::Baphomet::LogDrek    qw( log_drek );
 
 =head1 NAME
 
@@ -294,7 +295,7 @@ sub new {
 		@{ $config->{ignore_ips} },
 		is_plain_arrayref( $kur_settings->{ignore_ips} ) ? @{ $kur_settings->{ignore_ips} } : ()
 	);
-	$self->{ignore_ips} = compile_ignore_ips( \@ignore_entries, 'ignore_ips' );
+	$self->{ignore_ips} = compile_networks( \@ignore_entries, 'ignore_ips' );
 
 	# internal marks your own hosts, for ban_not_internal rules that banish
 	# the other end of a flow... it defaults to the ignore list at each
@@ -305,7 +306,7 @@ sub new {
 	} elsif ( is_plain_arrayref( $kur_settings->{ignore_ips} ) ) {
 		push( @internal_entries, @{ $kur_settings->{ignore_ips} } );
 	}
-	$self->{internal} = compile_ignore_ips( \@internal_entries, 'internal' );
+	$self->{internal} = compile_networks( \@internal_entries, 'internal' );
 
 	foreach my $dir ( $self->{run_base_dir}, $self->{run_base_dir} . '/galla' ) {
 		# makes any missing parents too, and is a no-op for a existing dir... a
@@ -367,7 +368,7 @@ sub new {
 	# offender-tokens-only deployment pays nothing. the first rule to use a
 	# fragment resolves Log-Munger's base once and caches it there, and a
 	# restart or a sibling galla reads the cache instead of re-parsing
-	App::Baphomet::Primitives::configure( 'cache_dir' => $self->{tablet_base_dir} );
+	Log::Gate::Primitives::configure( 'cache_dir' => $self->{tablet_base_dir} );
 
 	try {
 		$self->{rules}
@@ -407,11 +408,11 @@ sub new {
 		# undef for a galla not started as a server, as one a test drives
 		'uptime'       => sub { return defined( $self->{started} ) ? time - $self->{started} : undef; },
 		'namtar_files' => $self->{namtar_files},
-		# ip_ignored is a plain set membership test... over the internal set it
+		# ip_in_networks is a plain set membership test... over the internal set it
 		# says a address is one of ours, and over ignore_ips that it is never
 		# to be branded
-		'internal'  => sub { return ip_ignored( $self->{internal},    $_[0] ); },
-		'brandable' => sub { return !ip_ignored( $self->{ignore_ips}, $_[0] ); },
+		'internal'  => sub { return ip_in_networks( $self->{internal},    $_[0] ); },
+		'brandable' => sub { return !ip_in_networks( $self->{ignore_ips}, $_[0] ); },
 		# each brand set or lifted is gossiped to the fleet when there is a bus
 		'on_set' => sub {
 			my ( $name, $key, $value, $expires, $set ) = @_;
@@ -487,7 +488,7 @@ sub new {
 		#    - gates :: Hash ref of the rule's gates, bound for this watcher...
 		#          line and offense, each a array ref of the gates of that
 		#          phase, and early and last_always, as
-		#          App::Baphomet::Gate::bind_rule_gates returns it.
+		#          Log::Gate::bind_rule_gates returns it.
 		#    - eve_only :: 1 if the rule only observes on this watcher, 0 if not.
 		#    - max_score :: The score a subject has to reach to be banished.
 		#    - find_time :: The seconds its hits have to land within to count.
@@ -547,7 +548,7 @@ sub new {
 			# like a bad rule
 			my $gates;
 			try {
-				$gates = App::Baphomet::Gate::bind_rule_gates( $rule->rule_gates, \%gate_context,
+				$gates = Log::Gate::bind_rule_gates( $rule->rule_gates, \%gate_context,
 					'The rule "' . $rule_name . '" of the watcher "' . $watcher_name . '"' );
 			} catch ($caught) {
 				$self->{perror}      = 1;
@@ -557,12 +558,12 @@ sub new {
 			}
 
 			# what the gates need of the galla for the startup checks to act on,
-			# and the list files they read for loading
+			# and the list files read by the ones that read any, for loading
 			foreach my $gate ( @{ $gates->{line} }, @{ $gates->{offense} } ) {
 				foreach my $need ( $gate->needs ) {
 					$gate_needs{$need} = 1;
 				}
-				foreach my $slot ( $gate->list_slots ) {
+				foreach my $slot ( $gate->can('list_slots') ? $gate->list_slots : () ) {
 					$namtar_slots{ $slot->{key} } = $slot;
 				}
 				# the meter is kept as far back as the pressure gate that
@@ -3351,7 +3352,7 @@ sub _process_record {
 			$one->{lifted} = [];
 			$one->{usedns} = $watcher->{usedns_subjects};
 			$one->{scope}  = $watcher_name;
-			my $stands = App::Baphomet::Gate::walk_offense( $binding->{gates}, $one );
+			my $stands = Log::Gate::walk_offense( $binding->{gates}, $one );
 			if ( $one->{named} ) {
 				$self->_tick( 'matched', $watcher_name, $rule_name );
 
@@ -3391,7 +3392,7 @@ sub _process_record {
 			# and each value kept once however many vars named it, as one line
 			# is one piece of evidence about a address. a detection rule
 			# banishes nobody, so it has subjects and no offenders
-			my @survivors = @{ App::Baphomet::Gate::settle_offenders($one) };
+			my @survivors = @{ Log::Gate::settle_offenders($one) };
 
 			# what each var named, and what each is worth once counted... read
 			# by _eve_fields into subject_vars and subject_vars_scores. the var
@@ -3540,7 +3541,7 @@ sub _eve_fields {
 		}
 		$brands = [
 			map {
-				{ %{$_}, 'key' => join( "\x1f", App::Baphomet::Marks::split_key( $_->{key} ) ) }
+				{ %{$_}, 'key' => join( "\x1f", Log::Gate::Marks::split_key( $_->{key} ) ) }
 			} @{$brands}
 		];
 	} ## end foreach my $brands ( $set, $lifted )
@@ -4178,7 +4179,7 @@ sub _location_of {
 		};
 	}
 
-	App::Baphomet::Marks::bound_expiring_store( $self->{location_cache}, $ip, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{location_cache}, $ip, $now );
 	$self->{location_cache}{$ip} = { 'place' => $place, 'expires' => $now + 60 };
 
 	return $place;
@@ -4313,21 +4314,21 @@ sub _brand_banished {
 	# setting a brand never shortens it, but a ban is as long as the last one
 	# made. so one that would outlast this is cut down first, and lifted from the
 	# rest of a fleet, which the set that follows puts back
-	my $held = App::Baphomet::Marks::live_mark( $self->{marks}, 'banished', $address, $now );
+	my $held = Log::Gate::Marks::live_mark( $self->{marks}, 'banished', $address, $now );
 	if ( defined($held) && $held->{expires} > $now + $lasts ) {
 		$held->{expires} = $now + $lasts;
 		if ( $self->{mark_sync} ) {
 			$self->{tablet}->mark_publish( 'unset', 'banished', $address );
 		}
 	}
-	App::Baphomet::Marks::mark_set( $self->{marks}, 'banished', $address, undef, $lasts, $now, $gossip );
+	Log::Gate::Marks::mark_set( $self->{marks}, 'banished', $address, undef, $lasts, $now, $gossip );
 
-	my $history = App::Baphomet::Marks::live_mark( $self->{marks}, 'banishments', $address, $now );
+	my $history = Log::Gate::Marks::live_mark( $self->{marks}, 'banishments', $address, $now );
 	my @when    = ( split( / /, defined($history) ? $history->{value} // '' : '' ), $now );
 	if ( @when > $self->{banished_history} ) {
 		@when = @when[ -$self->{banished_history} .. -1 ];
 	}
-	App::Baphomet::Marks::mark_set( $self->{marks}, 'banishments', $address, join( ' ', @when ),
+	Log::Gate::Marks::mark_set( $self->{marks}, 'banishments', $address, join( ' ', @when ),
 		7776000, $now, $gossip );
 
 	return;
@@ -4467,7 +4468,7 @@ sub _asn_of {
 		};
 	}
 
-	App::Baphomet::Marks::bound_expiring_store( $self->{asn_cache}, $ip, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{asn_cache}, $ip, $now );
 	$self->{asn_cache}{$ip} = { 'network' => $network, 'expires' => $now + 60 };
 
 	return $network;
@@ -4504,7 +4505,7 @@ sub _account_of {
 	my @entry   = getpwnam($name);
 	my $account = @entry ? { 'uid' => $entry[2], 'gid' => $entry[3], 'shell' => $entry[8] // '' } : undef;
 
-	App::Baphomet::Marks::bound_expiring_store( $self->{account_cache}, $name, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{account_cache}, $name, $now );
 	$self->{account_cache}{$name} = { 'account' => $account, 'expires' => $now + 60 };
 
 	return $account;
@@ -4598,7 +4599,7 @@ sub _dnsbl_asker {
 	}
 	$self->{dnsbl_gate_asker} //= sub {
 		my ( $zone, $address ) = @_;
-		my $query_name = App::Baphomet::Gate::dnsbl::dnsbl_query_name( $address, $zone );
+		my $query_name = Log::Gate::dnsbl::dnsbl_query_name( $address, $zone );
 		if ( !defined($query_name) ) {
 			return undef;
 		}
@@ -4641,7 +4642,7 @@ sub _country_of {
 		$iso = defined( $record->{country}{iso_code} ) ? uc( $record->{country}{iso_code} ) : undef;
 	}
 
-	App::Baphomet::Marks::bound_expiring_store( $self->{country_cache}, $ip, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{country_cache}, $ip, $now );
 	$self->{country_cache}{$ip} = { 'iso' => $iso, 'expires' => $now + 60 };
 
 	return $iso;
@@ -4735,7 +4736,7 @@ sub _rdns_cached {
 	}
 
 	# bound the cache the way the other stores are bounded
-	App::Baphomet::Marks::bound_expiring_store( $self->{rdns_cache}, $cache_key, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{rdns_cache}, $cache_key, $now );
 	$self->{rdns_cache}{$cache_key} = { 'answer' => $answer, 'expires' => $now + 60 };
 
 	return $answer;
@@ -4764,7 +4765,7 @@ sub _rdns_fire {
 
 	my ( $kind_prefix, $subject ) = split( /:/, $cache_key, 2 );
 
-	App::Baphomet::Marks::bound_expiring_store( $self->{rdns_cache}, $cache_key, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{rdns_cache}, $cache_key, $now );
 	$self->{rdns_cache}{$cache_key} = {
 		'inflight' => 1,
 		'expires'  => $now + ( $self->{rdns_timeout} * 2 ) + 1,
@@ -4935,12 +4936,12 @@ sub _track_eve {
 
 	my ( %vars, %keys );
 	foreach my $track ( @{$tracks} ) {
-		my $key = App::Baphomet::Tracks::track_key( $track, $data );
+		my $key = Log::Gate::Tracks::track_key( $track, $data );
 		if ( !defined($key) ) {
 			next;
 		}
-		$keys{ $track->{name} } = App::Baphomet::Tracks::track_render($key);
-		my $record = App::Baphomet::Tracks::track_get( $self->{tracked}, $track->{name}, $key, $now );
+		$keys{ $track->{name} } = Log::Gate::Tracks::track_render($key);
+		my $record = Log::Gate::Tracks::track_get( $self->{tracked}, $track->{name}, $key, $now );
 		if ( defined($record) ) {
 			$vars{ $track->{name} } = { %{$record} };
 		}
@@ -5046,7 +5047,7 @@ sub _ingest_mark_event {
 		}
 		$event_expires += 0;
 
-		my $held = App::Baphomet::Marks::live_mark( $self->{marks}, $name, $key, $made_at );
+		my $held = Log::Gate::Marks::live_mark( $self->{marks}, $name, $key, $made_at );
 
 		# the set time folds to the earliest, so the whole fleet agrees on when
 		# a stage first fired
@@ -5068,7 +5069,7 @@ sub _ingest_mark_event {
 			$hosts{ $event->{origin} } = 1;
 		}
 
-		App::Baphomet::Marks::bound_expiring_store( $self->{marks}{$name}, $key, $now );
+		Log::Gate::Marks::bound_expiring_store( $self->{marks}{$name}, $key, $now );
 		$self->{marks}{$name}{$key} = {
 			'expires' => $longest->{expires} + 0,
 			defined($set)               ? ( 'set'   => $set )              : (),
@@ -5116,7 +5117,7 @@ sub _register_hit {
 	# is told, by the watcher's observe_ignored, to watch what ignore_ips would
 	# otherwise drop. a detection subject is not necessarily a IP and never
 	# banishes, so ignore_ips does not apply
-	if ( !$detection && ip_ignored( $self->{ignore_ips}, $ip ) ) {
+	if ( !$detection && ip_in_networks( $self->{ignore_ips}, $ip ) ) {
 		if ( !( $eve_only && $self->{watchers}{$watcher_name}{settings}{observe_ignored} ) ) {
 			$self->_tick( 'ignored', $watcher_name );
 			return undef;
@@ -5301,7 +5302,7 @@ sub _register_subnet_hit {
 	my $settings = $self->{watchers}{$watcher_name}{settings};
 
 	# never bucket, let alone banish, our own space
-	if ( ip_ignored( $self->{internal}, $ip ) ) {
+	if ( ip_in_networks( $self->{internal}, $ip ) ) {
 		return;
 	}
 
@@ -5530,7 +5531,7 @@ sub _resolve_hostname_fence {
 			if ( !defined( ip_family($addr) ) ) {
 				next;
 			}
-			if ( ip_ignored( $self->{ignore_ips}, $addr ) || ip_ignored( $self->{internal}, $addr ) ) {
+			if ( ip_in_networks( $self->{ignore_ips}, $addr ) || ip_in_networks( $self->{internal}, $addr ) ) {
 				next;
 			}
 			push( @kept, $addr );
@@ -5541,7 +5542,7 @@ sub _resolve_hostname_fence {
 	}
 
 	# bound the cache the way the other stores are bounded
-	App::Baphomet::Marks::bound_expiring_store( $self->{dns_cache}, $hostname, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{dns_cache}, $hostname, $now );
 	$self->{dns_cache}{$hostname} = { 'addrs' => $addrs, 'expires' => $now + 60 };
 
 	return $addrs;
@@ -5582,7 +5583,7 @@ sub _resolve_hostname_async {
 		return;
 	}
 
-	App::Baphomet::Marks::bound_expiring_store( $self->{dns_cache}, $hostname, $now );
+	Log::Gate::Marks::bound_expiring_store( $self->{dns_cache}, $hostname, $now );
 	my $entry = $self->{dns_cache}{$hostname} = {
 		'inflight' => 1,
 		'waiters'  => [$done],
@@ -7179,7 +7180,7 @@ sub _sweep {
 
 	# expire tracked records beside the marks, for the same reason... a ttl
 	# elapses on time rather than waiting on the next line that would key it
-	App::Baphomet::Tracks::track_prune( $self->{tracked}, $now );
+	Log::Gate::Tracks::track_prune( $self->{tracked}, $now );
 
 	# expire the correlation state of the rules... rule objects are shared
 	# across watchers, so sweep each once
@@ -7464,8 +7465,8 @@ sub _cmd_marked {
 			}
 			$marks->{$mark_name}{$key} = {
 				'expires' => $store->{$key}{expires},
-				'key'     => App::Baphomet::Tracks::track_render($key),
-				'hosts'   => App::Baphomet::Marks::mark_hosts( $store->{$key} ),
+				'key'     => Log::Gate::Tracks::track_render($key),
+				'hosts'   => Log::Gate::Marks::mark_hosts( $store->{$key} ),
 				exists( $store->{$key}{value} ) ? ( 'value' => $store->{$key}{value} ) : (),
 			};
 		} ## end foreach my $key ( keys( %{$store} ) )
@@ -7509,7 +7510,7 @@ sub _cmd_tracked {
 			}
 			$tracked->{$track_name}{$key} = {
 				'expires' => $store->{$key}{expires},
-				'key'     => App::Baphomet::Tracks::track_render($key),
+				'key'     => Log::Gate::Tracks::track_render($key),
 				'fields'  => $store->{$key}{fields},
 			};
 		} ## end foreach my $key ( keys( %{$store} ) )

@@ -3,13 +3,13 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use File::Temp            qw( tempdir );
-use File::Path            qw( make_path );
-use Log::Parser           ();
-use App::Baphomet::Rules  ();
-use MIME::Base64          qw( encode_base64 );
-use Encode                ();
-use JSON::MaybeXS         ();
+use File::Temp           qw( tempdir );
+use File::Path           qw( make_path );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
+use MIME::Base64         qw( encode_base64 );
+use Encode               ();
+use JSON::MaybeXS        ();
 
 # typed field-operator predicates on the json rule gate... the opt-in richer
 # form. the legacy field/values gate is exercised alongside to prove it is

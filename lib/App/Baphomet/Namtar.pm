@@ -4,8 +4,8 @@ use v5.40;
 # log data is raw bytes of unknown encoding... under unicode_strings \s, \w,
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
-use Exporter              qw( import );
-use App::Baphomet::Config qw( compile_ignore_ips ip_ignored );
+use Exporter      qw( import );
+use Log::Gate::IP qw( compile_networks ip_in_networks );
 
 our @EXPORT_OK = qw( namtar_slots namtar_set namtar_listed );
 
@@ -41,7 +41,7 @@ galla so it runs over any loaded lists... the galla passes the files it
 reads and refreshes as they change, while a test passes sets it compiled
 from lines of its own. Nothing here reads a file, watches a mtime, or knows
 of config. The gate that judges by these is
-L<App::Baphomet::Gate::namtar_list>.
+L<Log::Gate::namtar_list>.
 
 A named list comes to one B<slot> per file it names, a hash of...
 
@@ -97,7 +97,7 @@ against. A line is one entry, with anything from a C<#> on dropped as a
 comment, the whitespace around it trimmed, and a line left blank skipped. A
 C<string> slot compiles to a hash of its entries, folded to lower case under
 C<nocase>, and a C<cidr> slot to what
-L<App::Baphomet::Config/compile_ignore_ips> makes of them. Dies on a C<cidr>
+L<Log::Gate::IP/compile_networks> makes of them. Dies on a C<cidr>
 entry that is not a address or a CIDR... a feed is not config, so what a bad
 one means is the caller's to decide.
 
@@ -119,7 +119,7 @@ sub namtar_set {
 	}
 
 	if ( $slot->{type} ne 'string' ) {
-		return compile_ignore_ips( \@entries, 'namtar list "' . $slot->{path} . '"' );
+		return compile_networks( \@entries, 'namtar list "' . $slot->{path} . '"' );
 	}
 
 	my %set;
@@ -134,7 +134,7 @@ sub namtar_set {
 
 Whether a value is on the list of any of the passed slots, going by the
 loaded lists. Each slot is matched its own way, a C<string> one by a lookup
-with its fold and a C<cidr> one by L<App::Baphomet::Config/ip_ignored>. A
+with its fold and a C<cidr> one by L<Log::Gate::IP/ip_in_networks>. A
 undef value is on no list, and neither is anything on a slot that is not
 loaded, so a gate over either fails closed. Returns 1 or 0.
 
@@ -158,7 +158,7 @@ sub namtar_listed {
 			if ( exists( $file->{set}{ $slot->{nocase} ? lc($value) : $value } ) ) {
 				return 1;
 			}
-		} elsif ( ip_ignored( $file->{set}, $value ) ) {
+		} elsif ( ip_in_networks( $file->{set}, $value ) ) {
 			return 1;
 		}
 	} ## end foreach my $slot ( @{$slots} )

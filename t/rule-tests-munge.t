@@ -12,8 +12,8 @@ use strict;
 use warnings;
 use Test::More;
 
-use Log::Parser           ();
-use App::Baphomet::Rule   ();
+use Log::Parser         ();
+use App::Baphomet::Rule ();
 
 # the enrichment needs Log-Munger and its shipped munger files... skip the
 # whole file cleanly where the optional dep is absent, the same as a

@@ -3,10 +3,10 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use File::Temp            qw( tempdir );
-use File::Path            qw( make_path );
-use Log::Parser           ();
-use App::Baphomet::Rules  ();
+use File::Temp           qw( tempdir );
+use File::Path           qw( make_path );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
 
 my $rules_dir = tempdir( CLEANUP => 1 );
 make_path( $rules_dir . '/raw' );

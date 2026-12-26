@@ -15,10 +15,10 @@ BEGIN {
 	}
 }
 
-use App::Baphomet::Galla ();
-use App::Baphomet::Rule ();
+use App::Baphomet::Galla  ();
+use App::Baphomet::Rule   ();
 use App::Baphomet::Config qw( kur_split resolve_country_codes );
-use App::Baphomet::Gate qw( bind_rule_gates );
+use Log::Gate             qw( bind_rule_gates );
 
 my $dir = tempdir( CLEANUP => 1 );
 make_path( $dir . '/rules/json', $dir . '/run', $dir . '/cache' );

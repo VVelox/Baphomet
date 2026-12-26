@@ -9,7 +9,7 @@ use warnings;
 use Test::More;
 
 use App::Baphomet::Rule ();
-use App::Baphomet::Gate::digest ();
+use Log::Gate::digest   ();
 
 # every rule here leads with the one gate, and the rest of its list is the
 # passed rule_gates
@@ -810,7 +810,7 @@ proves(
 				{
 					message    => line( event => 'fail', ip => '203.0.113.9', user => 'neti' ),
 					digest_key => 'a key of sixteen bytes or more',
-					data       => { user => 'neti', USER_ID => App::Baphomet::Gate::digest::digest_of( 'neti', 'a key of sixteen bytes or more' ) },
+					data       => { user => 'neti', USER_ID => Log::Gate::digest::digest_of( 'neti', 'a key of sixteen bytes or more' ) },
 				},
 			],
 		},

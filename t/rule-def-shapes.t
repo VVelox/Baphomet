@@ -503,7 +503,7 @@ my @cases = (
 				'The '
 					. $gate_type
 					. ' gate of the rule "syslog/x" (rule_gates entry 3) keys on the offender, '
-					. 'which a detection rule does not have... name a var for it to check'
+					. 'which a rule with a detection_var does not have... name a var for it to check'
 			]
 		} (
 			[ 'marked',      { 'name'    => 'brute' } ],
@@ -686,7 +686,7 @@ my @cases = (
 		'a asn keyed by the offender with no ban_var above it',
 		{ 'rule_gates' => [ @sshd, { 'asn' => { 'is' => 'AS64496' } }, $ban_src ] },
 		'The asn gate of the rule "syslog/x" (rule_gates entry 2) keys on the offender, '
-			. 'and no ban_var above it names one'
+			. 'and no gate above it names one'
 	],
 	[
 		'syslog',
@@ -988,7 +988,7 @@ my @cases = (
 		'a banished of the offender on a detection rule',
 		{ 'rule_gates' => [ @sshd, $detect_src, { 'banished' => { 'now' => 1 } } ] },
 		'The banished gate of the rule "syslog/x" (rule_gates entry 3) keys on the offender, '
-			. 'which a detection rule does not have... name a var for it to check'
+			. 'which a rule with a detection_var does not have... name a var for it to check'
 	],
 	[
 		'syslog',
@@ -1031,7 +1031,7 @@ my @cases = (
 		'a address of the offender with no ban_var above it',
 		{ 'rule_gates' => [ @sshd, { 'address' => { 'isnot' => 'bogon' } }, $ban_src ] },
 		'The address gate of the rule "syslog/x" (rule_gates entry 2) keys on the offender, '
-			. 'and no ban_var above it names one'
+			. 'and no gate above it names one'
 	],
 	[
 		'syslog',
@@ -1134,7 +1134,7 @@ my @cases = (
 		'json',
 		'a digest of what a ban_var names',
 		{ 'rule_gates' => [ $event_gate, { 'digest' => { 'var' => 'ip' } }, $ban_ip ] },
-		'The digest gate of the rule "json/x" (rule_gates entry 1) hashes ip, which a ban_var names, and a ban has to be of the address itself'
+		'The digest gate of the rule "json/x" (rule_gates entry 1) hashes ip, which a ban_var names, and a offender has to be the value itself'
 	],
 	[
 		'json',
@@ -1172,7 +1172,7 @@ my @cases = (
 		'syslog',
 		'a scored of the offender with no ban_var above it',
 		{ 'rule_gates' => [ @sshd, { 'scored' => { 'above' => 8 } }, $ban_src ] },
-		'The scored gate of the rule "syslog/x" (rule_gates entry 2) keys on the offender, and no ban_var above it names one'
+		'The scored gate of the rule "syslog/x" (rule_gates entry 2) keys on the offender, and no gate above it names one'
 	],
 	[
 		'syslog',
@@ -1234,7 +1234,7 @@ my @cases = (
 		'syslog',
 		'a breadth of the offender with no ban_var above it',
 		{ 'rule_gates' => [ @sshd, { 'breadth' => { 'rules' => 3, 'seconds' => 3600 } }, $ban_src ] },
-		'The breadth gate of the rule "syslog/x" (rule_gates entry 2) keys on the offender, and no ban_var above it names one'
+		'The breadth gate of the rule "syslog/x" (rule_gates entry 2) keys on the offender, and no gate above it names one'
 	],
 	[
 		'syslog',
@@ -1334,14 +1334,14 @@ my @cases = (
 		'a forgive of the offender with no ban_var above it',
 		{ 'rule_gates' => [ @sshd, { 'forgive' => { 'rules' => 'syslog/sshd' } }, $ban_src ] },
 		'The forgive gate of the rule "syslog/x" (rule_gates entry 2) keys on the offender, '
-			. 'and no ban_var above it names one'
+			. 'and no gate above it names one'
 	],
 	[
 		'syslog',
 		'a forgive of the offender on a detection rule',
 		{ 'rule_gates' => [ @sshd, $detect_src, { 'forgive' => { 'rules' => 'syslog/sshd' } } ] },
 		'The forgive gate of the rule "syslog/x" (rule_gates entry 3) keys on the offender, '
-			. 'which a detection rule does not have... name a var for it to check'
+			. 'which a rule with a detection_var does not have... name a var for it to check'
 	],
 	[
 		'syslog',

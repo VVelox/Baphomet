@@ -4,9 +4,9 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use App::Baphomet::Rule   ();
-use Log::Parser           ();
-use App::Baphomet::Tracks ();
+use App::Baphomet::Rule ();
+use Log::Parser         ();
+use Log::Gate::Tracks   ();
 
 plan tests => 34;
 
@@ -209,7 +209,7 @@ is( feed( $reader, $bounce_line ), undef, 'the reading rule vetoes while there i
 # ...but it still harvested, the track gate being asked though the tracked
 # gate above it vetoed
 is_deeply(
-	App::Baphomet::Tracks::track_get( \%store, 'mail-queue', '1C36D185729', $now ),
+	Log::Gate::Tracks::track_get( \%store, 'mail-queue', '1C36D185729', $now ),
 	{ 'postfix_to' => 'victim@example.org' },
 	'a rule whose tracked gate vetoed still contributed to the record'
 );
@@ -218,7 +218,7 @@ is_deeply(
 my $harvest_found = feed( $harvest, $client_line );
 ok( defined($harvest_found), 'the harvest rule matched its own line' );
 is_deeply(
-	App::Baphomet::Tracks::track_get( \%store, 'mail-queue', '1C36D185729', $now ),
+	Log::Gate::Tracks::track_get( \%store, 'mail-queue', '1C36D185729', $now ),
 	{ 'postfix_to' => 'victim@example.org', 'postfix_client_ip' => '203.0.113.9' },
 	'the two stages accumulated into one record rather than replacing each other'
 );
@@ -235,7 +235,7 @@ is( $found->{data}{postfix_to},        'victim@example.org', 'the line keeps its
 #
 
 my %own;
-App::Baphomet::Tracks::track_put( \%own, 'mail-queue', 'AAA111', { 'postfix_to' => 'stored@example.net' }, 3600, $now );
+Log::Gate::Tracks::track_put( \%own, 'mail-queue', 'AAA111', { 'postfix_to' => 'stored@example.net' }, 3600, $now );
 my $overwrite = build_ok(
 	'mail-overwrite',
 	{
@@ -254,7 +254,7 @@ my $own_found
 	= $overwrite->check( $parsed_own, 'tracked.t', { 'seq' => 0, 'source' => '', 'now' => $now, 'tracked' => \%own } );
 is( $own_found->{data}{postfix_to}, 'line@example.org', 'a lift lands underneath the line and never over it' );
 is_deeply(
-	App::Baphomet::Tracks::track_get( \%own, 'mail-queue', 'AAA111', $now ),
+	Log::Gate::Tracks::track_get( \%own, 'mail-queue', 'AAA111', $now ),
 	{ 'postfix_to' => 'stored@example.net' },
 	'a fields: [] declaration reads a record and contributes nothing to it'
 );
@@ -418,9 +418,9 @@ is_deeply( [ sort( keys( %{$plain} ) ) ], \@plain_keys, 'reading the gates store
 my $tracked_asks = 0;
 {
 	no warnings qw( redefine once );
-	local *App::Baphomet::Gate::tracked::ask     = sub { $tracked_asks++; return 1; };
-	local *App::Baphomet::Gate::not_tracked::ask = sub { $tracked_asks++; return 1; };
-	local *App::Baphomet::Gate::track::ask       = sub { $tracked_asks++; return 1; };
+	local *Log::Gate::tracked::ask     = sub { $tracked_asks++; return 1; };
+	local *Log::Gate::not_tracked::ask = sub { $tracked_asks++; return 1; };
+	local *Log::Gate::track::ask       = sub { $tracked_asks++; return 1; };
 	my $plain_line
 		= Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: bad thing from 192.0.2.8' );
 	my $found = $plain->check( $plain_line, 'plain-scope', { 'seq' => 0, 'source' => '', 'now' => 1_000_000_000 } );

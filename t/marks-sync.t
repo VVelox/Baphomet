@@ -207,7 +207,7 @@ sub brand_of {
 sub set_on {
 	my ( $galla, $key, $value, $ttl ) = @_;
 
-	App::Baphomet::Marks::mark_set( $galla->{marks}, 'm', $key, $value, $ttl, time,
+	Log::Gate::Marks::mark_set( $galla->{marks}, 'm', $key, $value, $ttl, time,
 		sub { $galla->{tablet}->mark_publish( 'set', @_ ); return; } );
 	return;
 }
@@ -215,7 +215,7 @@ sub set_on {
 sub unset_on {
 	my ( $galla, $key ) = @_;
 
-	App::Baphomet::Marks::mark_unset( $galla->{marks}, 'm', $key, sub { $galla->{tablet}->mark_publish( 'unset', @_ ); return; } );
+	Log::Gate::Marks::mark_unset( $galla->{marks}, 'm', $key, sub { $galla->{tablet}->mark_publish( 'unset', @_ ); return; } );
 	return;
 }
 $a->_sweep;
@@ -259,9 +259,9 @@ is( $beside->{marks}{m}{'by-one'}{value}, 'x', 'a galla hears one beside it on t
 set_on( $beside, 'by-the-other', 'y', 600 );
 $a->_sweep;
 is( $a->{marks}{m}{'by-the-other'}{value}, 'y', 'and is heard by it' );
-is( App::Baphomet::Marks::mark_hosts( $beside->{marks}{m}{'by-one'} ), 1, 'the two being the one host to a gate that counts them' );
+is( Log::Gate::Marks::mark_hosts( $beside->{marks}{m}{'by-one'} ), 1, 'the two being the one host to a gate that counts them' );
 $b->_sweep;
-is( App::Baphomet::Marks::mark_hosts( $b->{marks}{m}{'by-one'} ), 1, 'on every host' );
+is( Log::Gate::Marks::mark_hosts( $b->{marks}{m}{'by-one'} ), 1, 'on every host' );
 
 my $cold = App::Baphomet::Galla->new( config => write_config( 'a3', 'hostA', $dir . '/localA3' ), name => 'shared' );
 $cold->{tablet}{backend}{redis} = $bus;

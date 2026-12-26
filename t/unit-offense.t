@@ -1,5 +1,5 @@
 #!perl
-# direct unit tests for the offense walk of App::Baphomet::Gate, the one order
+# direct unit tests for the offense walk of Log::Gate, the one order
 # both the galla and run_tests take a offense down... who it is named against,
 # who of them the gates leave, and who is branded. pins the verdict that
 # drifted... a gated-out offense stands for nobody and brands nobody, only the
@@ -9,13 +9,13 @@ use strict;
 use warnings;
 use Test::More;
 
-use App::Baphomet::Gate qw( compile_rule_gates bind_rule_gates walk_offense settle_offenders );
+use Log::Gate qw( compile_rule_gates bind_rule_gates walk_offense settle_offenders );
 
 # a gate type of the test's own, holding only for the values it is told... of
 # each offender when it names no var, and of what the var holds when it names
 # one. it stands in for whatever a rule judges a offense by
-package App::Baphomet::Gate::only {
-	use parent -norequire, 'App::Baphomet::Gate';
+package Log::Gate::only {
+	use parent -norequire, 'Log::Gate';
 
 	sub compile {
 		my ( $self, $args, $where, $rule ) = @_;
@@ -33,13 +33,13 @@ package App::Baphomet::Gate::only {
 		my $judged = defined( $self->{var} ) ? $data->{ $self->{var} } : $ip;
 		return ( defined($judged) && $self->{of}{$judged} ) ? 1 : 0;
 	}
-} ## end package App::Baphomet::Gate::only
+} ## end package Log::Gate::only
 
 package main;
 
 # the type above lives in this file, so the load gate_class does finds it
 # already loaded
-$INC{'App/Baphomet/Gate/only.pm'} = __FILE__;
+$INC{'Log/Gate/only.pm'} = __FILE__;
 
 my $now = 1_000_000_000;
 
@@ -487,7 +487,7 @@ foreach my $type ( sort( keys(%told_no_var) ) ) {
 		$@ =~ s/ at \S+ line \d+\.\n\z//r,
 		'The '
 			. $type
-			. ' gate of the rule "json/x" (rule_gates entry 0) keys on the offender, and no ban_var above it names one',
+			. ' gate of the rule "json/x" (rule_gates entry 0) keys on the offender, and no gate above it names one',
 		'the die naming the gate and what it lacks'
 	);
 } ## end foreach my $type ( sort( keys(%told_no_var) ) )

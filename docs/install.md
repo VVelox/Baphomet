@@ -17,20 +17,22 @@ wanted at configure time only, by Makefile.PL itself...
 | File::ShareDir                       | p5-File-ShareDir         | libfile-sharedir-perl         |
 | File::ShareDir::Install              | p5-File-ShareDir-Install | libfile-sharedir-install-perl |
 | JSON::MaybeXS                        | p5-JSON-MaybeXS          | libjson-maybexs-perl          |
+| Log::Gate                            | (cpanm)                  | (cpanm)                       |
 | Log::Munger                          | (cpanm)                  | (cpanm)                       |
 | Log::Parser                          | (cpanm)                  | (cpanm)                       |
-| Net::Patricia                        | p5-Net-Patricia          | libnet-patricia-perl          |
 | Net::Server (Net::Server::Daemonize) | p5-Net-Server            | libnet-server-perl            |
 | Path::Tiny                           | p5-Path-Tiny             | libpath-tiny-perl             |
 | POE                                  | p5-POE                   | libpoe-perl                   |
 | POE::Component::Server::JSONUnix     | (cpanm)                  | (cpanm)                       |
 | Ref::Util                            | p5-Ref-Util              | libref-util-perl              |
-| Regexp::IPv4                         | (cpanm)                  | (cpanm)                       |
-| Regexp::IPv6                         | p5-Regexp-IPv6           | libregexp-ipv6-perl           |
 | Text::CSV_XS                         | p5-Text-CSV_XS           | libtext-csv-xs-perl           |
 | TOML::Tiny                           | (cpanm)                  | libtoml-tiny-perl             |
 | YAML::XS                             | p5-YAML-LibYAML          | libyaml-libyaml-perl          |
 | Ereshkigal (for Ereshkigal::Client)  | (cpanm)                  | (cpanm)                       |
+
+`Log::Gate` wants `Net::Patricia` and `Regexp::IPv6` in turn, which are
+packaged as `p5-Net-Patricia` and `p5-Regexp-IPv6` on FreeBSD and as
+`libnet-patricia-perl` and `libregexp-ipv6-perl` on Debian.
 
 A few more are optional, wanted only if the pieces they serve are in use...
 

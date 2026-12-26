@@ -3,10 +3,10 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use File::Temp qw( tempdir );
-use File::Path qw( make_path );
-use Log::Parser           ();
-use App::Baphomet::Rules  ();
+use File::Temp           qw( tempdir );
+use File::Path           qw( make_path );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
 
 # the boolean form... named selections plus a condition composing them with
 # and/or/not, parens, and N-of-M. an alternative to the flat gate

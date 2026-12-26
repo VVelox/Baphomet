@@ -13,8 +13,8 @@ BEGIN {
 	}
 }
 
-use App::Baphomet::Galla ();
-use App::Baphomet::Gate::reverse_dns ();
+use App::Baphomet::Galla   ();
+use Log::Gate::reverse_dns ();
 
 # the async DNS behavior, driven wholly through the dns_bg seam... the
 # engine is stood in for by a recorder whose completions fire by hand, so
@@ -182,7 +182,7 @@ $galla->{rdns_resolver} = undef;    # the seam carries the engine
 sub crawler_gate {
 	my (%args) = @_;
 
-	my $gate = App::Baphomet::Gate::reverse_dns->new(
+	my $gate = Log::Gate::reverse_dns->new(
 		'type'  => 'reverse_dns',
 		'args'  => { 'matches' => '\.crawler\.example\.com$', %args },
 		'where' => 'the gate'

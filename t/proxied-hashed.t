@@ -17,10 +17,10 @@ BEGIN {
 	}
 }
 
-use App::Baphomet::Galla ();
-use App::Baphomet ();
+use App::Baphomet::Galla  ();
+use App::Baphomet         ();
 use App::Baphomet::Config qw( load_config read_digest_key );
-use App::Baphomet::Gate::digest qw( digest_of );
+use Log::Gate::digest     qw( digest_of );
 
 my $dir = tempdir( CLEANUP => 1 );
 make_path( $dir . '/rules/json', $dir . '/run' );

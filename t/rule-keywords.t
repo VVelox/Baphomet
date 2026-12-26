@@ -3,11 +3,11 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use File::Temp   qw( tempdir );
-use File::Path   qw( make_path );
-use MIME::Base64 qw( encode_base64 );
-use Log::Parser           ();
-use App::Baphomet::Rules  ();
+use File::Temp           qw( tempdir );
+use File::Path           qw( make_path );
+use MIME::Base64         qw( encode_base64 );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
 
 # keyword search across fields... the reserved %%%ANY%%% field fans a predicate
 # over every value, %%%ANY:prefix%%% over a subtree, and the keywords shorthand

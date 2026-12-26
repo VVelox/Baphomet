@@ -94,7 +94,7 @@ The shipped rules install into the dist share dir... see
 pkg install p5-App-Cmd p5-Error-Helper p5-File-ShareDir p5-File-ShareDir-Install \
     p5-JSON-MaybeXS p5-Net-Patricia p5-Net-Server p5-Path-Tiny p5-POE \
     p5-Ref-Util p5-Regexp-IPv6 p5-Text-CSV_XS p5-YAML-LibYAML p5-App-cpanminus
-cpanm Regexp::IPv4 TOML::Tiny Log::Munger Log::Parser \
+cpanm TOML::Tiny Log::Munger Log::Parser Log::Gate \
     POE::Component::Server::JSONUnix Ereshkigal App::Baphomet
 ```
 
@@ -107,7 +107,7 @@ apt-get install libapp-cmd-perl libfile-sharedir-perl libfile-sharedir-install-p
     libjson-maybexs-perl libnet-patricia-perl libnet-server-perl libpath-tiny-perl \
     libpoe-perl libref-util-perl libregexp-ipv6-perl libtext-csv-xs-perl \
     libtoml-tiny-perl libyaml-libyaml-perl cpanminus
-cpanm Error::Helper Regexp::IPv4 Log::Munger Log::Parser \
+cpanm Error::Helper Log::Munger Log::Parser Log::Gate \
     POE::Component::Server::JSONUnix Ereshkigal App::Baphomet
 ```
 
@@ -132,5 +132,5 @@ Also...
 - `perldoc App::Baphomet::Config`
 - `perldoc App::Baphomet::Rules`
 - `perldoc App::Baphomet::Rule`
-- `perldoc App::Baphomet::Gate`
+- `perldoc Log::Gate`
 - `perldoc Log::Parser`

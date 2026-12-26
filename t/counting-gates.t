@@ -515,7 +515,7 @@ is_deeply( $fleet->{marks}{branded}{$seen}{hosts}, { 'mail01' => 1, 'web01' => 1
 feed( $fleet, 'auth', event => 'brand', ip => $seen );
 ok( $fleet->{marks}{branded}{$seen}{here}, 'the brand set here as well is set here' );
 is_deeply( $fleet->{marks}{branded}{$seen}{hosts}, { 'mail01' => 1, 'web01' => 1 }, 'and keeps the hosts it was heard of from' );
-is( App::Baphomet::Marks::mark_hosts( $fleet->{marks}{branded}{$seen} ), 3, 'which is three hosts' );
+is( Log::Gate::Marks::mark_hosts( $fleet->{marks}{branded}{$seen} ), 3, 'which is three hosts' );
 $fleet->_ingest_mark_event( { 'op' => 'set', 'name' => 'branded', 'key' => $seen, 'expires' => $far + 60, 'origin' => 'db01' }, time );
 ok( $fleet->{marks}{branded}{$seen}{here}, 'a later delta from the fleet does not forget that it was set here' );
 is( $fleet->_cmd_marked->{marks}{branded}{$seen}{hosts}, 4, 'the marked command says how many hosts set a brand' );

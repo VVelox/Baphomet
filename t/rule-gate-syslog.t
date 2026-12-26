@@ -3,11 +3,11 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use File::Temp   qw( tempdir );
-use File::Path   qw( make_path );
-use MIME::Base64 qw( encode_base64 );
-use Log::Parser           ();
-use App::Baphomet::Rules  ();
+use File::Temp           qw( tempdir );
+use File::Path           qw( make_path );
+use MIME::Base64         qw( encode_base64 );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
 
 # gate predicates on the syslog and raw types... the operator/decode engine of
 # cuts 1 and 2 run as a post-match refinement over the captures, plus the

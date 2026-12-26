@@ -1,5 +1,5 @@
 #!perl
-# direct unit tests for App::Baphomet::Gate::forgive, the forgive gate... a
+# direct unit tests for Log::Gate::forgive, the forgive gate... a
 # recorder stands in for the galla's counts, so who is forgiven, for which
 # rules, and about which account is pinned with out one
 use 5.006;
@@ -7,7 +7,7 @@ use strict;
 use warnings;
 use Test::More;
 
-use App::Baphomet::Gate::forgive ();
+use Log::Gate::forgive ();
 
 my @forgiven;
 
@@ -16,18 +16,18 @@ my @forgiven;
 sub forgive_gate {
 	my ($args) = @_;
 
-	my $gate = App::Baphomet::Gate::forgive->new( 'type' => 'forgive', 'args' => $args, 'where' => 'the gate' );
+	my $gate = Log::Gate::forgive->new( 'type' => 'forgive', 'args' => $args, 'where' => 'the gate' );
 	return $gate->bound( { 'forgive' => sub { push( @forgiven, [@_] ); return 1; } }, 'the rule "x"' );
 }
 
 my $compiled
-	= App::Baphomet::Gate::forgive->new( 'type' => 'forgive', 'args' => { 'rules' => 'syslog/sshd' }, 'where' => 'the gate' );
+	= Log::Gate::forgive->new( 'type' => 'forgive', 'args' => { 'rules' => 'syslog/sshd' }, 'where' => 'the gate' );
 is_deeply( $compiled->{rules}, { 'syslog/sshd' => 1 }, 'a lone rule is a set of one' );
 is( $compiled->pass,            'offender', 'with no var it is asked of the offenders' );
 is( $compiled->reads_offenders, 1,          'so it has to sit below a ban_var' );
 is_deeply( [ $compiled->needs ], ['forgive'], 'it needs the forgiving' );
 
-my $by_var = App::Baphomet::Gate::forgive->new(
+my $by_var = Log::Gate::forgive->new(
 	'type'  => 'forgive',
 	'args'  => { 'rules' => ['syslog/sshd'], 'var' => 'SRC' },
 	'where' => 'the gate'
@@ -44,7 +44,7 @@ my %refused = (
 foreach my $description ( sort( keys(%refused) ) ) {
 	my ( $args, $message ) = @{ $refused{$description} };
 	my $error
-		= eval { App::Baphomet::Gate::forgive->new( 'type' => 'forgive', 'args' => $args, 'where' => 'the gate' ); 1 }
+		= eval { Log::Gate::forgive->new( 'type' => 'forgive', 'args' => $args, 'where' => 'the gate' ); 1 }
 		? ''
 		: $@;
 	like( $error, $message, $description . ' is refused' );

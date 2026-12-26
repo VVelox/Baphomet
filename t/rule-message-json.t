@@ -3,11 +3,11 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use File::Temp   qw( tempdir );
-use File::Path   qw( make_path );
-use MIME::Base64 qw( encode_base64 );
-use Log::Parser           ();
-use App::Baphomet::Rules  ();
+use File::Temp           qw( tempdir );
+use File::Path           qw( make_path );
+use MIME::Base64         qw( encode_base64 );
+use Log::Parser          ();
+use App::Baphomet::Rules ();
 
 # the message_json flag... a syslog rule whose daemon logs a JSON object as its
 # message decodes it into fields the gate tests, with the envelope under

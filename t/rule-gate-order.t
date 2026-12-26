@@ -3,10 +3,10 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use Log::Parser           ();
-use App::Baphomet::Rule   ();
-use App::Baphomet::Marks  qw( mark_set );
-use App::Baphomet::Gate   qw( bind_rule_gates walk_offense settle_offenders );
+use Log::Parser         ();
+use App::Baphomet::Rule ();
+use Log::Gate::Marks    qw( mark_set );
+use Log::Gate           qw( bind_rule_gates walk_offense settle_offenders );
 
 # a rule runs in the order it is written... the same gates in another order
 # are another rule. each pair below is one list written two ways

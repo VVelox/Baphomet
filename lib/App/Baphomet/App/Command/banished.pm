@@ -7,8 +7,8 @@ no feature 'unicode_strings';
 use Ref::Util  qw( is_plain_arrayref is_plain_hashref );
 use List::Util qw( any );
 use App::Baphomet::App -command;
-use App::Baphomet::Config qw( compile_ignore_ips ip_ignored );
-use JSON::MaybeXS         ();
+use Log::Gate::IP qw( compile_networks ip_in_networks );
+use JSON::MaybeXS ();
 
 =head1 NAME
 
@@ -183,7 +183,7 @@ sub _networks_of {
 		return ();
 	}
 
-	return grep { ip_ignored( compile_ignore_ips( [$_], 'a held network' ), $ip ) } @{$networks};
+	return grep { ip_in_networks( compile_networks( [$_], 'a held network' ), $ip ) } @{$networks};
 }
 
 # pares the manager's banished answer down to the one IP for --ip... each

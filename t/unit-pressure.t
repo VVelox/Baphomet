@@ -1,5 +1,5 @@
 #!perl
-# direct unit tests for App::Baphomet::Gate::pressure, the pressure gate... a
+# direct unit tests for Log::Gate::pressure, the pressure gate... a
 # reading it is handed stands in for the galla's meter, so the mark, the
 # latch, and what it says when it flips are pinned with out one
 use 5.006;
@@ -7,7 +7,7 @@ use strict;
 use warnings;
 use Test::More;
 
-use App::Baphomet::Gate::pressure ();
+use Log::Gate::pressure ();
 
 # what the meter reads, what it was asked for, and what the gate said
 my $matched = 0;
@@ -19,7 +19,7 @@ my @said;
 sub pressure_gate {
 	my ($args) = @_;
 
-	my $gate = App::Baphomet::Gate::pressure->new( 'type' => 'pressure', 'args' => $args, 'where' => 'the gate' );
+	my $gate = Log::Gate::pressure->new( 'type' => 'pressure', 'args' => $args, 'where' => 'the gate' );
 	return $gate->bound(
 		{
 			'pressure' => sub { push( @asked, [@_] ); return $matched; },
@@ -29,7 +29,7 @@ sub pressure_gate {
 	);
 } ## end sub pressure_gate
 
-my $compiled = App::Baphomet::Gate::pressure->new(
+my $compiled = Log::Gate::pressure->new(
 	'type'  => 'pressure',
 	'args'  => { 'above' => 200, 'seconds' => 60 },
 	'where' => 'the gate'
@@ -47,7 +47,7 @@ foreach my $bad ( { 'seconds' => 60 }, { 'above' => 200 }, { 'above' => 0, 'seco
 {
 	ok(
 		!eval {
-			App::Baphomet::Gate::pressure->new( 'type' => 'pressure', 'args' => $bad, 'where' => 'the gate' );
+			Log::Gate::pressure->new( 'type' => 'pressure', 'args' => $bad, 'where' => 'the gate' );
 			1;
 		},
 		'a entry of ' . join( ', ', map { $_ . ' ' . $bad->{$_} } sort( keys( %{$bad} ) ) ) . ' is refused'
@@ -126,7 +126,7 @@ my ( $of_late, $usual_before ) = ( 0, 0 );
 sub relative_gate {
 	my (%args) = @_;
 
-	my $gate = App::Baphomet::Gate::pressure->new(
+	my $gate = Log::Gate::pressure->new(
 		'type'  => 'pressure',
 		'args'  => { 'times' => 5, 'seconds' => 60, 'baseline' => 3600, %args },
 		'where' => 'the gate'
@@ -171,7 +171,7 @@ my %unpaired = (
 foreach my $description ( sort( keys(%unpaired) ) ) {
 	my ( $args, $message ) = @{ $unpaired{$description} };
 	my $error
-		= eval { App::Baphomet::Gate::pressure->new( 'type' => 'pressure', 'args' => $args, 'where' => 'the gate' ); 1 }
+		= eval { Log::Gate::pressure->new( 'type' => 'pressure', 'args' => $args, 'where' => 'the gate' ); 1 }
 		? ''
 		: $@;
 	like( $error, $message, $description . ' is refused' );
