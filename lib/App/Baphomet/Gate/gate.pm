@@ -161,7 +161,9 @@ field to the set of values it may be, for the galla to index a watcher's
 rules on. Only a entry that is a plain equality over a named field pins
 anything... a keyword fan pins no one field, a predicate no exact value, and
 a C<//regexp//> a set that can not be listed. Every entry being ANDed, two
-on one field pin only the values in both.
+on one field pin only the values in both. They are of the fields as this gate
+is handed them, so they are the record's own only where nothing above it in the
+rule writes to them, which is the rule's to know.
 
     my $pins = $gate->pins;    # { 'event_type' => { 'alert' => 1 } }
 
@@ -179,8 +181,8 @@ sub pins {
 			next;
 		}
 
-		# narrowing is always safe... the index may hand the rule a line its
-		# other gates then refuse, never withhold one they would have taken
+		# every entry has to hold, so a second on the field leaves only the
+		# values both take
 		my $held = $pins{ $entry->{field} };
 		if ( !defined($held) ) {
 			$pins{ $entry->{field} } = { %{ $entry->{matchers}{strings} } };

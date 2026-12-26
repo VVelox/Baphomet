@@ -88,7 +88,8 @@ ok( !$regexp_daemon->accepts_daemon('dovecotd'),    'without matching what it sh
 
 my $raw_rule = App::Baphomet::Rule->new(
 	'name' => 'raw/anything',
-	'def'  => { 'rule_gates' => [ { 'message_regexp' => ['bad thing from %%%%SRC%%%%'] }, { 'ban_var' => ['SRC'] } ] }
+	'def'  =>
+		{ 'rule_gates' => [ { 'message_regexp' => ['bad thing from %%%%SRC%%%%'] }, { 'ban_var' => ['SRC'] } ] }
 );
 ok( $raw_rule->accepts_daemon(undef), 'a raw rule accepts a daemon-less line' );
 is_deeply( $raw_rule->gate_discriminators, {}, 'and offers no gate discriminator... its gate is over captures' );
@@ -211,6 +212,109 @@ my $with_ignore = App::Baphomet::Rule->new(
 );
 is_deeply( $with_ignore->gate_discriminators, {}, 'and neither does one carrying an ignore' );
 
+# a gate gate only sees the record as it came while nothing above it writes to
+# the fields or makes the offense... below that it may be judging a value no
+# record has, and a index on it would withhold every line the rule would take
+sub json_rule {
+	my ( $name, @gates ) = @_;
+
+	return App::Baphomet::Rule->new(
+		'name' => 'json/' . $name,
+		'def'  => { 'rule_gates' => [ @gates, { 'ban_var' => ['src_ip'] } ] }
+	);
+}
+
+sub pin {
+	my ( $field, @values ) = @_;
+
+	return { 'gate' => [ { 'field' => $field, 'values' => \@values } ] };
+}
+my $is_alert = pin( 'event_type', 'alert' );
+my $dig_user = { 'match' => [ { 'field' => 'msg', 'regexp' => 'user=(?<USER>\S+)' } ] };
+
+# each makes the field its gate then judges, from a record that has it not or
+# has it as something else
+my %made = (
+	'match'   => [ json_rule( 'made-match', $dig_user, pin( 'USER', 'root' ) ), { 'msg' => 'user=root' } ],
+	'extract' => [
+		json_rule(
+			'made-extract',
+			{ 'extract' => { 'var' => 'mail', 'regexp' => '@(?<DOMAIN>.+)$' } },
+			pin( 'DOMAIN', 'bad.example' )
+		),
+		{ 'mail' => 'x@bad.example' }
+	],
+	'normalize' => [
+		json_rule(
+			'made-normalize',
+			{ 'normalize' => { 'var' => 'path', 'into' => 'PATH', 'ops' => ['lower'] } },
+			pin( 'PATH', '/admin' )
+		),
+		{ 'path' => '/ADMIN' }
+	],
+	'epoch' => [
+		json_rule(
+			'made-epoch',
+			{ 'epoch' => { 'var' => 'at', 'zone' => 'utc', 'hour_into' => 'HOUR' } },
+			pin( 'HOUR', 8 )
+		),
+		{ 'at' => '2026-07-12T08:15:50Z' }
+	],
+	'epoch written over a field of the record' => [
+		json_rule(
+			'made-over',
+			{ 'epoch' => { 'var' => 'at', 'zone' => 'utc', 'hour_into' => 'hour' } },
+			pin( 'hour', 8 )
+		),
+		{ 'at' => '2026-07-12T08:15:50Z', 'hour' => 'eight' }
+	],
+);
+foreach my $what ( sort( keys(%made) ) ) {
+	my ( $rule, $fields ) = @{ $made{$what} };
+	my $record = json_record( %{$fields}, 'src_ip' => '192.0.2.7' );
+	is_deeply( $rule->gate_discriminators, {}, 'a gate below a ' . $what . ' offers nothing' );
+	ok( defined( $rule->check( $record, 'made', {} ) ), '... the rule taking the record' );
+	my $watcher = watcher_of(
+		undef, $rule->{name} => $rule,
+		'json/anomaly' => json_rule( 'anomaly', pin( 'event_type', 'anomaly' ) )
+	);
+	$watcher->{index_field} = App::Baphomet::Galla::_index_field( $watcher->{bindings} );
+	is_deeply( candidate_names( $watcher, $record ), [ $rule->{name} ], '... it is offered it' );
+} ## end foreach my $what ( sort( keys(%made) ) )
+
+# and the record's own fields still index it, from above
+is_deeply(
+	json_rule( 'above-and-below', $is_alert, $dig_user, pin( 'USER', 'root' ) )->gate_discriminators,
+	{ 'event_type' => { 'alert' => 1 } },
+	'a gate above the match still indexes a rule with a other below it'
+);
+is_deeply(
+	json_rule( 'below-the-same', pin( 'event_type', 'alert', 'flow' ), $dig_user, $is_alert )->gate_discriminators,
+	{ 'event_type' => { 'alert' => 1, 'flow' => 1 } },
+	'a gate below does not narrow what the one above pins'
+);
+is_deeply(
+	json_rule( 'two-above', pin( 'event_type', 'alert', 'flow' ), $is_alert )->gate_discriminators,
+	{ 'event_type' => { 'alert' => 1 } },
+	'two above pin the values both take'
+);
+is_deeply(
+	json_rule( 'past-judges', { 'startup' => { 'grace' => 60 } }, { 'keywords' => ['bad'] }, $is_alert )
+		->gate_discriminators,
+	{ 'event_type' => { 'alert' => 1 } },
+	'gates that only judge do not get in the way'
+);
+is_deeply(
+	App::Baphomet::Rule->new(
+		'name' => 'json/named-first',
+		'def'  => {
+			'rule_gates' => [ { 'ban_var' => ['src_ip'] }, { 'mark' => { 'name' => 'x', 'ttl' => 60 } }, $is_alert ]
+		}
+	)->gate_discriminators,
+	{ 'event_type' => { 'alert' => 1 } },
+	'nor do the offense gates, all asked after the line ones wherever they are written'
+);
+
 #
 # _index_field... which field a watcher keys on
 #
@@ -276,6 +380,21 @@ is(
 		'event_type',
 		'a field every rule pins the same way thins nothing and loses'
 	);
+}
+
+# a rule whose entries want two values of the one field can match nothing, and
+# is left to that rather than being the end of the galla
+{
+	my $impossible = json_rule( 'impossible', pin( 'event_type', 'alert' ), pin( 'event_type', 'flow' ) );
+	is_deeply(
+		$impossible->gate_discriminators,
+		{ 'event_type' => {} },
+		'two values at once leave a field none it may be'
+	);
+	my $alone = watcher_of( undef, 'json/impossible' => $impossible );
+	$alone->{index_field} = eval { App::Baphomet::Galla::_index_field( $alone->{bindings} ) };
+	is( $@, '', 'a watcher of only such a rule still picks its field' );
+	is_deeply( candidate_names( $alone, json_record( 'event_type' => 'alert' ) ), [], 'and offers it nothing' );
 }
 
 #

@@ -153,6 +153,12 @@ my %TYPES = (
 	'json' => { 'must_have' => ['fields'], 'fields' => 1, 'test_parser' => 'json', 'src_ip_var' => 'src_ip' },
 );
 
+# the line gates a json rule may have above a gate gate the galla indexes it
+# by... each only judges, so what is below it still sees the record as it came.
+# a type not here is taken to write to the fields or make the offense, which is
+# always safe, the rule being tried on more lines than it had to be
+my %LEAVES_FIELDS = map { $_ => 1 } qw( gate keywords fresh startup pressure );
+
 # the keys of a rule that are about the rule and not the line, each against
 # the kind it must be... everything it matches with is a gate under rule_gates
 my %RULE_KEYS = (
@@ -297,10 +303,19 @@ sub new {
 	# the rule does or keeps anything for a record the pinning gate refuses...
 	# a capture stands a waiting offense on its own judgment, a track
 	# harvests whatever the line came to, and a ignore and a key are left out
-	# with them so the rule stays one sentence long
+	# with them so the rule stays one sentence long. and only off the gate
+	# gates that see the record as it came, the index reading nothing else...
+	# one below a gate that lifts, rewrites, or captures a field may be of a
+	# value the record never had
 	$self->{gate_discriminators} = {};
 	if ( $type eq 'json' && !any { $has{$_} } qw( capture ignore key track ) ) {
-		foreach my $gate ( grep { $_->{type} eq 'gate' } @asked ) {
+		foreach my $gate ( @{ $leading->{line} } ) {
+			if ( !$LEAVES_FIELDS{ $gate->{type} } ) {
+				last;
+			}
+			if ( $gate->{type} ne 'gate' ) {
+				next;
+			}
 			my $pins = $gate->pins;
 			foreach my $field ( keys( %{$pins} ) ) {
 				my $held = $self->{gate_discriminators}{$field};
@@ -316,7 +331,7 @@ sub new {
 					}
 				}
 			} ## end foreach my $field ( keys( %{$pins} ) )
-		} ## end foreach my $gate ( grep { $_->{type} eq 'gate' ...})
+		} ## end foreach my $gate ( @{ $leading->{line} } )
 	} ## end if ( $type eq 'json' && !any { $has{$_} } ...)
 
 	return $self;
@@ -579,12 +594,12 @@ sub accepts_daemon {
 
 =head2 gate_discriminators
 
-Returns the field values a record has to have for the rule's C<gate> gates
-to hold, a hash of field to the set of values it may be, a empty one for a
-rule offering none. The other half of L</accepts_daemon>, for a watcher of
-JSON records... a rule whose gate wants C<event_type> to be C<alert> can not
-match a record whose C<event_type> is C<flow>, which is knowable with out
-asking the rule.
+Returns the field values a record has to have for the C<gate> gates leading
+the rule's list to hold, a hash of field to the set of values it may be, a
+empty one for a rule offering none. The other half of L</accepts_daemon>, for
+a watcher of JSON records... a rule whose gate wants C<event_type> to be
+C<alert> can not match a record whose C<event_type> is C<flow>, which is
+knowable with out asking the rule.
 
     { 'event_type' => { 'alert' => 1 } }
 
@@ -592,7 +607,9 @@ Only a json rule offers any, the fields of the other types not being the
 record's own. And only one with no C<capture>, C<ignore>, C<key>, or
 C<track> gate, each of those doing or keeping something for a record the
 C<gate> refuses, so nothing is indexed that can fire around what it is
-indexed on.
+indexed on. A C<gate> below one that writes to the fields or makes the
+offense, such as C<extract>, C<normalize>, or C<match>, offers nothing, as
+what it judges may not be in the record.
 
     my $discriminators = $rule->gate_discriminators;
 

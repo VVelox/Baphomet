@@ -156,6 +156,11 @@ the galla indexes a watcher's rules by, so a line whose `event_type` no
 rule pins is never offered to them. Only a legacy entry with no `//regexp//`
 pins anything, and two on one field pin only the values in both. A rule
 with a `capture`, `ignore`, `key`, or `track` is not indexed this way.
+Neither is a `gate` below a `match`, or below anything that writes to the
+fields, such as `extract` or `normalize`, as it may be judging what the record
+does not have. So write the `gate` on the record's own fields first, and one on
+a lifted field or a capture below what makes it... two `gate` gates in one rule
+are fine, and the first still indexes it.
 
 ## When it does not hold
 

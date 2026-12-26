@@ -3053,7 +3053,10 @@ sub _index_field {
 	my $best_score;
 	foreach my $field ( sort( keys(%pinning) ) ) {
 		my $distinct = scalar( keys( %{ $values{$field} } ) );
-		my $score    = ( scalar( @{$bindings} ) - $pinning{$field} ) + ( $pinning{$field} / $distinct );
+		# no value at all is rules asking one field for two things at once,
+		# which no record is and so none of them is ever a candidate
+		my $pinned_share = $distinct ? $pinning{$field} / $distinct : 0;
+		my $score        = ( scalar( @{$bindings} ) - $pinning{$field} ) + $pinned_share;
 		if ( !defined($best_score) || $score < $best_score ) {
 			$best       = $field;
 			$best_score = $score;
@@ -3074,8 +3077,9 @@ sub _index_field {
 # them. A json rule only offers a discriminator when it has no capture,
 # ignore, key, or track gate, since each of those does or keeps something for
 # a record its gate gate refuses... a capture judges on its own tests and can
-# complete a deferred offense. Nothing is indexed on a gate it can fire
-# around.
+# complete a deferred offense. Nor does one offer what a gate gate below a
+# extract, a match, or the like pins, that field maybe being one the rule made
+# and no record has. Nothing is indexed on a gate it can fire around.
 #
 # Args...
 #

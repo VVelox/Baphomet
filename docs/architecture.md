@@ -84,7 +84,9 @@ A rule is only indexed on a gate it can not fire around, and only a plain
 string equality can be indexed at all. A json rule carrying a `capture`, an
 `ignore`, or a `key` offers nothing and is always tried... a capture entry
 judges on its own gates and can complete a deferred offense on a line the
-rule's own gate refused, and a key defers the offense itself. A
+rule's own gate refused, and a key defers the offense itself. Nor is a rule
+indexed on a `gate` below a `match`, `extract`, `normalize`, `epoch`, or
+`digest`, which may be judging a field the rule made and no record has. A
 `selections`/`condition` boolean offers nothing either, an arm of it
 possibly sitting under an `or`. A `keywords` gate, a `//regexp//` value,
 or a typed predicate merely contributes nothing for its field... the rule
