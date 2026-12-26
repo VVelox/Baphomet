@@ -1158,6 +1158,15 @@ sub check_kur_def {
 		if ( defined( $watcher->{parser} ) && !App::Baphomet::Parser::is_known( $watcher->{parser} ) ) {
 			die( $where . 'has the unknown parser "' . $watcher->{parser} . '"' );
 		}
+		# journalctl is run with -o json, so what it hands over is JSON with the
+		# journal's own field names... any other parser would parse none of it, or
+		# parse it with no daemon, and match nothing forever. raw takes any line
+		if ( $is_journal && defined( $watcher->{parser} ) && $watcher->{parser} !~ /^(?:journal|json|raw)\z/ ) {
+			die(      $where
+					. 'pairs a journal with the parser "'
+					. $watcher->{parser}
+					. '", which can not read what journalctl writes... use journal, or json for json/* rules' );
+		}
 		if ( !defined( $watcher->{rule} ) ) {
 			die( $where . 'lacks a rule' );
 		}

@@ -120,6 +120,17 @@ ok( !eval { check_kur_def( 'sshd', $both ); 1 }, 'log and journal together is a 
 my $neither = { 'j' => { 'rule' => 'syslog/sshd' } };
 ok( !eval { check_kur_def( 'sshd', $neither ); 1 }, 'neither log nor journal is a error' );
 
+# a parser that can not read what journalctl writes would match nothing forever
+foreach my $parser ( 'syslog', 'bsd_syslog', 'ietf_syslog', 'json_syslog' ) {
+	ok( !eval { check_kur_def( 'sshd', { 'j' => { 'journal' => ['_COMM=sshd'], 'parser' => $parser, 'rule' => 'syslog/sshd' } } ); 1 },
+		'a journal with the parser ' . $parser . ' is a error' );
+	like( $@, qr/can not read what journalctl writes/, 'and it says why' );
+}
+ok( eval { check_kur_def( 'sshd', { 'j' => { 'journal' => ['_COMM=sshd'], 'parser' => 'journal', 'rule' => 'syslog/sshd' } } ); 1 },
+	'the journal parser by name is fine' ) || diag($@);
+ok( eval { check_kur_def( 'app', { 'j' => { 'journal' => ['_COMM=app'], 'parser' => 'json', 'rule' => 'json/mongodb-auth' } } ); 1 },
+	'and so is json for a json rule' ) || diag($@);
+
 # a http rule can not pair with the journal (journal is a syslog parser)
 my $mismatch = { 'j' => { 'journal' => ['X=y'], 'rule' => 'http/badbots' } };
 ok( !eval { check_kur_def( 'sshd', $mismatch ); 1 }, 'a non-syslog rule on the journal is a error' );

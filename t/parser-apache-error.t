@@ -66,6 +66,48 @@ is( $parsed->{module}, undef,       'empty module comes back undef' );
 is( $parsed->{level},  'error',     'empty module level' );
 is( $parsed->{client}, '192.0.2.2', 'empty module client' );
 
+# 2.4 has a OS error, and the source line when debugging, ahead of the client
+$parsed = App::Baphomet::Parser::parse( 'apache_error',
+	'[Thu Jun 27 11:55:45.569531 2013] [core:error] [pid 4101:tid 2992] (13)Permission denied: [client 192.0.2.3:23457] AH00035: access to /private/ denied'
+);
+ok( defined($parsed), 'OS error line parsed' );
+is( $parsed->{client},      '192.0.2.3',                  'the client behind a OS error' );
+is( $parsed->{client_port}, '23457',                      'and its port' );
+is( $parsed->{os_error},    '(13)Permission denied',      'the OS error' );
+is( $parsed->{code},        'AH00035',                    'the code behind it' );
+is( $parsed->{message},     'access to /private/ denied', 'and the message' );
+$parsed = App::Baphomet::Parser::parse( 'apache_error',
+	'[Thu Jun 27 11:55:45.569531 2013] [core:error] [pid 4101:tid 2992] protocol.c(1285): (70007)The timeout specified has expired: [client 192.0.2.3:23457] AH00567: request failed'
+);
+is( $parsed->{client},   '192.0.2.3',                                'the client behind a source line too' );
+is( $parsed->{os_error}, '(70007)The timeout specified has expired', 'and the OS error' );
+is( $parsed->{message},  'request failed',                           'and the message' );
+
+# a connection with no request yet
+$parsed = App::Baphomet::Parser::parse( 'apache_error',
+	'[Mon Nov 06 13:39:56.637868 2023] [auth_basic:error] [pid 3175001:tid 140494544914112] [remote 192.0.2.111:35924] AH01618: user whatever not found: /admin'
+);
+is( $parsed->{client},   '192.0.2.111',                     'the client of [remote ...]' );
+is( $parsed->{os_error}, undef,                             'no OS error' );
+is( $parsed->{message},  'user whatever not found: /admin', 'message behind [remote ...]' );
+
+# 2.2 has it behind the client, where it is a part of the message
+$parsed = App::Baphomet::Parser::parse( 'apache_error',
+	'[Thu Jul 11 01:21:43 2013] [error] [client 192.0.2.4] (13)Permission denied: access to /private/ denied' );
+is( $parsed->{client},  '192.0.2.4',                                         '2.2 client' );
+is( $parsed->{message}, '(13)Permission denied: access to /private/ denied', '2.2 message is whole' );
+
+# only what is right ahead of a client is stepped over, never what a message holds
+foreach my $message (
+	'(2)No such file or directory: AH00036: access to /x [client 203.0.113.222] failed',
+	'(2)No such file or directory: foo: [client 203.0.113.222] bar',
+	'AH00001: x (13)Permission denied: [client 203.0.113.222] bar',
+	)
+{
+	$parsed = App::Baphomet::Parser::parse( 'apache_error', '[Thu Jul 11 01:21:43 2013] [core:error] [pid 1] ' . $message );
+	is( $parsed->{client}, undef, 'no client is read out of: ' . $message );
+}
+
 # no client at all
 $parsed = App::Baphomet::Parser::parse( 'apache_error',
 	'[Sat Jun 01 02:17:43 2013] [mpm_prefork:notice] [pid 123] AH00163: Apache/2.4 configured -- resuming normal operations'

@@ -64,7 +64,9 @@ logs unchanged.
 
     - format :: json_syslog.
 
-Key lookup is case folded, so rekeyed lowercase templates work too. Keys
+Key lookup is case folded, so rekeyed lowercase templates work too. Should
+an object have the one key in more than one case, syslog-ng's own uppercase
+is the one taken, unless it is empty. Keys
 outside the set above, such as the SDATA ones or custom pairs, are
 silently ignored... surfacing arbitrary JSON fields is the business of
 L<App::Baphomet::Parser::JSON>, not this one. Empty string values count as
@@ -97,23 +99,24 @@ sub parse {
 	# case folded lookup of just the envelope keys wanted below, empty
 	# strings counting as absent... a typical syslog-ng object carries many
 	# SDATA and custom pairs this has no use for, so only the wanted few are
-	# kept rather than copying the whole object per line
+	# kept rather than copying the whole object per line. they are taken sorted,
+	# which has uppercase first, and the first of a name to have a value is kept,
+	# as perl hands keys back in a random order
 	my %fields;
 	my $message_key_present = 0;
-	foreach my $key ( keys( %{$decoded} ) ) {
+	my @wanted_keys = grep { /^(?:MESSAGE|LEVEL_NUM|PRIORITY|FACILITY|FACILITY_NUM|ISODATE|DATE|HOST|PROGRAM|PID)\z/i }
+		keys( %{$decoded} );
+	foreach my $key ( sort(@wanted_keys) ) {
 		my $folded = uc($key);
-		if ( $folded !~ /^(?:MESSAGE|LEVEL_NUM|PRIORITY|FACILITY|FACILITY_NUM|ISODATE|DATE|HOST|PROGRAM|PID)$/ ) {
-			next;
-		}
 		if ( defined( $decoded->{$key} ) && ref( $decoded->{$key} ) eq '' ) {
 			if ( $folded eq 'MESSAGE' ) {
 				$message_key_present = 1;
 			}
 			if ( $decoded->{$key} ne '' ) {
-				$fields{$folded} = $decoded->{$key};
+				$fields{$folded} //= $decoded->{$key};
 			}
 		}
-	} ## end foreach my $key ( keys( %{$decoded} ) )
+	} ## end foreach my $key ( sort(@wanted_keys) )
 
 	# the MESSAGE key is the evidence this JSON is syslog shaped at all, so
 	# its absence is unparsed... but present-and-empty is a parsed line with

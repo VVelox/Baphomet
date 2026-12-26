@@ -38,6 +38,22 @@ $parsed = App::Baphomet::Parser::parse( 'json', '{"a.b":"literal","a":{"b":"nest
 ok( defined($parsed), 'colliding line parses' );
 ok( defined( $parsed->{fields}{'a.b'} ), 'the collided path exists' );
 
+# and it is the literal one, every time and whichever is first in the line
+foreach ( 1 .. 50 ) {
+	foreach my $line ( '{"a.b":"literal","a":{"b":"nested"}}', '{"a":{"b":"nested"},"a.b":"literal"}' ) {
+		$parsed = App::Baphomet::Parser::parse( 'json', $line );
+		if ( $parsed->{fields}{'a.b'} ne 'literal' ) {
+			fail('the literal dotted key wins');
+		}
+	}
+	$parsed = App::Baphomet::Parser::parse( 'json', '{"a.b":{"c":1},"a":{"b":{"c":2},"b.c":3},"a.b.c":4,"t.0":"x","t":["y"]}' );
+	if ( $parsed->{fields}{'a.b.c'} ne '4' || $parsed->{fields}{'t.0'} ne 'x' ) {
+		fail('the most literal of several wins');
+	}
+}
+$parsed = App::Baphomet::Parser::parse( 'json', '{"a.b":null,"a":{"b":"nested"}}' );
+is( $parsed->{fields}{'a.b'}, 'nested', 'a null does not win' );
+
 # garbage
 is( App::Baphomet::Parser::parse( 'json', '[1,2,3]' ),           undef, 'non-object JSON returns undef' );
 is( App::Baphomet::Parser::parse( 'json', '{"truncated":' ),     undef, 'truncated JSON returns undef' );

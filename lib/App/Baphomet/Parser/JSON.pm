@@ -67,8 +67,7 @@ Flattening details...
     - Nesting is capped at ten levels deep... anything deeper is dropped.
 
     - A literal dotted key colliding with a nested path, "a.b" alongside
-      a hash a carrying b, is last one wins and not worth engineering
-      around.
+      a hash a holding b, wins over it, wherever in the object it is.
 
 Only the one object per line form is handled... pretty printed JSON
 spanning lines, and anything that is not a JSON object, just counts as
@@ -107,7 +106,10 @@ sub parse {
 # walks the decoded structure, writing scalars into the flat hash under
 # dotted paths... a hash key or array index each add a path segment, a JSON
 # boolean lands as 1 or 0, a null is skipped, and anything nested past ten
-# levels is dropped so a hostile line can not recurse without bound
+# levels is dropped so a hostile line can not recurse without bound. a key with a
+# dot of its own is the only one that can land on the path of another, and perl
+# hands keys back in a random order, so those are put off till last and sorted, for
+# the same one to win every time
 #
 # args:
 #   $node   :: the decoded value at this point, a hash ref, array ref,
@@ -131,7 +133,15 @@ sub _flatten {
 	}
 
 	if ( is_plain_hashref($node) ) {
+		my @dotted_keys;
 		foreach my $key ( keys( %{$node} ) ) {
+			if ( index( $key, '.' ) >= 0 ) {
+				push( @dotted_keys, $key );
+				next;
+			}
+			_flatten( $node->{$key}, $prefix eq '' ? $key : $prefix . '.' . $key, $flat, $depth + 1 );
+		}
+		foreach my $key ( sort(@dotted_keys) ) {
 			_flatten( $node->{$key}, $prefix eq '' ? $key : $prefix . '.' . $key, $flat, $depth + 1 );
 		}
 	} elsif ( is_plain_arrayref($node) ) {

@@ -49,7 +49,12 @@ C<-> or nothing.
 
     - ident :: %l.
 
-    - user :: %u.
+    - user :: %u. The Basic auth account is the client's to write and may
+          hold a space, or be empty, which counts as absent. That is read
+          when the host is an address and the ident is C<->... with out both
+          a line of some other format, such as vhost_combined, which has the
+          name of the site ahead of the client, would parse with that name
+          as the host.
 
     - time :: %t, as the raw string from the line.
 
@@ -83,13 +88,22 @@ my $quoted_re = qr/[^"\\]*(?:\\.[^"\\]*)*/;
 # the pattern
 my $line_re = qr/^
 	\s*
-	(\S+)                                  # 1 host
-	\s+
-	(\S+)                                  # 2 ident
-	\s+
-	(\S+)                                  # 3 user
-	\s+
-	\[([^\]]+)\]                           # 4 time
+	(?|
+		(\d+(?:\.\d+){3}|[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*) # 1 host, a address
+		\s+
+		(-)                                # 2 ident
+		\s+
+		((?<=\s\s)(?=\[)|\S.*?(?<=\S))    # 3 user, empty or anything
+		\s*+(?<=\s)
+	|
+		(\S+)                              # 1 host, of any sort
+		\s+
+		(\S+)                              # 2 ident
+		\s+
+		(\S+)                              # 3 user
+		\s+
+	)
+	\[([^\[\]]+)\]                         # 4 time
 	\s+
 	"($quoted_re)"                         # 5 request
 	\s+
@@ -142,8 +156,8 @@ sub parse {
 		return {
 			'format'     => $format,
 			'host'       => $host,
-			'ident'      => $ident eq '-' ? undef : $ident,
-			'user'       => $user eq '-'  ? undef : $user,
+			'ident'      => $ident eq '-'                   ? undef : $ident,
+			'user'       => ( $user eq '-' || $user eq '' ) ? undef : $user,
 			'time'       => $time,
 			'request'    => $request,
 			'method'     => $method,

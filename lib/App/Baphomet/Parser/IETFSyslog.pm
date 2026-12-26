@@ -75,8 +75,8 @@ sub parse {
 		(?:\S+)                                  # MSGID
 		\s+
 		(?:-|(?:\[(?:[^\]\\"]|\\.|"(?:[^"\\]|\\.)*")*\])+) # STRUCTURED-DATA
-		(?:\s+(.*))?                             # MSG
-		$/x
+		(?:\s+(.*))?                             # MSG, newlines and all when joined
+		$/xs
 		)
 	{
 		my ( $pri, $time, $hostname, $daemon, $pid, $message ) = ( $1, $2, $3, $4, $5, $6 );

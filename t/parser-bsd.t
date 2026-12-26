@@ -35,6 +35,19 @@ is( $parsed->{facility}, 'auth', 'facility from verbose form' );
 is( $parsed->{level},    'info', 'level from verbose form' );
 is( $parsed->{severity}, 6,      'severity mapped from verbose level' );
 
+# the numeric form of it, as a single -v writes, and the two mixed
+$parsed = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 <4.6> mail01 sshd[123]: foo' );
+ok( defined($parsed), 'numeric verbose line parsed' );
+is( $parsed->{facility}, 4,        'facility from the numeric form' );
+is( $parsed->{severity}, 6,        'severity from the numeric form' );
+is( $parsed->{level},    'info',   'level named from the numeric form' );
+is( $parsed->{hostname}, 'mail01', 'hostname behind the numeric form' );
+is( $parsed->{daemon},   'sshd',   'daemon behind the numeric form' );
+$parsed = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 <local0.0> mail01 sshd[123]: foo' );
+is( $parsed->{facility}, 'local0', 'a named facility' );
+is( $parsed->{severity}, 0,        'with a numeric level of 0' );
+is( App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 <4.8> mail01 sshd[123]: foo' ), undef, 'there is no level 8' );
+
 # no hostname
 $parsed = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 sshd[123]: foo' );
 ok( defined($parsed), 'hostnameless line parsed' );

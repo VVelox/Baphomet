@@ -705,7 +705,7 @@ global `[ClayTablet]` table... see [tablets](tablets.md).
   the right pick when a log's format is unknown or mixed.
 - `bsd_syslog` :: RFC 3164 syslog... `Jul 12 08:15:50 host daemon[pid]:
   message`. Also handles a leading `<PRI>` and the FreeBSD verbose
-  `<facility.level>` form.
+  `<facility.level>` form, in names or in numbers.
 - `ietf_syslog` :: RFC 5424 syslog... `<PRI>1 timestamp host app procid
   msgid sd message`.
 - `json_syslog` :: The JSON output of syslog-ng, one object per line,
@@ -713,7 +713,8 @@ global `[ClayTablet]` table... see [tablets](tablets.md).
   rules apply to it unchanged.
 - `journal` :: The systemd journal, via `journalctl -o json`, mapped onto
   the syslog shape. The parser a journal watcher uses by default. The
-  `syslog/*` rules apply to it unchanged.
+  `syslog/*` rules apply to it unchanged. A journal watcher takes this,
+  `json`, or `raw`, and any other is a start error.
 - `http_access` :: HTTP access logs, both the common and combined
   formats. For `http/*` rules, not `syslog/*` ones.
 - `apache_error` :: Apache error logs, both the 2.2 and 2.4 shapes. For

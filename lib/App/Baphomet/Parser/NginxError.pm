@@ -106,8 +106,8 @@ sub parse {
 		(\d+)\#(\d+):                             # pid#tid
 		\s+
 		(?:\*(\d+)\s+)?                           # optional connection id
-		(.*)                                      # message plus the pairs
-		$/x
+		(.*)                                      # message plus the pairs, newlines and all when joined
+		$/xs
 		)
 	{
 		my ( $time, $level, $pid, $tid, $cid, $rest ) = ( $1, $2, $3, $4, $5, $6 );

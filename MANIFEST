@@ -553,6 +553,7 @@ t/parser-apache-error.t
 t/parser-bsd.t
 t/parser-http-access.t
 t/parser-ietf.t
+t/parser-joined.t
 t/parser-journal.t
 t/parser-json-syslog.t
 t/parser-json.t

@@ -41,6 +41,8 @@ Handled variations...
 
     - The FreeBSD syslogd verbose <facility.level> form following the
       timestamp, which is where facility and level come from when present.
+      Either may be a number, C<< <4.6> >>, which is what it writes for a
+      single -v.
 
     - A missing hostname, as some syslogds write local files with out one.
 
@@ -82,14 +84,14 @@ my $line_re = qr/^
 	(?:<(\d{1,3})>)?                     # 1   optional PRI
 	\s*
 	($timestamp_re)                      # 2   timestamp
-	(?:\s+<([a-z0-9]+)\.([a-z]+)>)?      # 3,4 optional FreeBSD verbose facility.level
+	(?:\s+<([a-z0-9]+)\.([a-z]+|[0-7])>)? # 3,4 optional FreeBSD verbose facility.level
 	(?:\s+($hostname_re))?               # 5   optional hostname
 	\s+
 	([^\s:\[\]]+)                        # 6   daemon
 	(?:\[(\d+)(?::\d+)?\])?              # 7   optional pid, and a thread id after it
 	:\s?
-	(.*)                                 # 8   message
-	$/x;
+	(.*)                                 # 8   message, newlines and all when joined
+	$/xs;
 
 =head1 FUNCTIONS
 
@@ -126,8 +128,8 @@ sub parse {
 		}
 		if ( defined($verbose_facility) ) {
 			$facility = $verbose_facility;
-			$level    = $verbose_level;
-			my $verbose_severity = App::Baphomet::Parser::severity_number($verbose_level);
+			$level    = App::Baphomet::Parser::severity_name($verbose_level) // $verbose_level;
+			my $verbose_severity = App::Baphomet::Parser::severity_number($level);
 			if ( defined($verbose_severity) ) {
 				$severity = $verbose_severity;
 			}

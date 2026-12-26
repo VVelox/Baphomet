@@ -1951,11 +1951,12 @@ the parsed line, the `client` its `ban_var` names, and lines with no client
 (startup notices) are never offenses. As with syslog rules, the
 matching is `message_regexp`/`ignore_regexp` against the message free text...
 for apache that is what follows the `[client ip]` and the optional
-`AHnnnnn:` code, and for nginx the trailing `, client: ..., server: ...`
-pairs are peeled into fields first, so the regexps stay clean of them. These
-are plain Perl regexps... the `%%%%TOKEN%%%%` shortcuts are a syslog/raw
-feature, not used here, but named captures in a winning regexp merge into
-`data`.
+`AHnnnnn:` code, with an OS error that apache 2.4 has ahead of the client,
+`(13)Permission denied`, being the field `os_error`. For nginx the trailing
+`, client: ..., server: ...` pairs are peeled into fields first, so the regexps
+stay clean of them. These are plain Perl regexps... the `%%%%TOKEN%%%%`
+shortcuts are a syslog/raw feature, not used here, but named captures in a
+winning regexp merge into `data`.
 
 ```yaml
 ---

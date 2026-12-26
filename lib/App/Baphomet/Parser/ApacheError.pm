@@ -33,6 +33,7 @@ Parses Apache error log lines, both the 2.2 and 2.4 shapes...
 
     [Wed Oct 11 14:32:52 2000] [error] [client 1.2.3.4] client denied by server configuration: /export/htdocs/test
     [Thu Jun 27 11:55:44.569531 2013] [auth_basic:error] [pid 4101:tid 2992] [client 1.2.3.4:23456] AH01617: user foo: authentication failure for "/": Password Mismatch
+    [Thu Jun 27 11:55:45.569531 2013] [core:error] [pid 4101:tid 2992] (13)Permission denied: [client 1.2.3.4:23457] AH00035: access to /private/ denied
 
 Lines from this parser are for C<http_error> type rules. The keys are as
 below, undef where the line does not carry the field.
@@ -49,13 +50,18 @@ below, undef where the line does not carry the field.
 
     - client :: The client address of [client ...]. This is what
           http_error rules ban. Can be a hostname if the server does
-          hostname lookups.
+          hostname lookups. 2.4 writes [remote ...] in place of it for a
+          connection with no request yet, which is taken the same.
 
     - client_port :: The port 2.4 appends to the client. For a IPv6
           client with a port the split is ambiguous
           (2001:db8::1:23456 is itself valid IPv6), and the split is
           preferred when the left of the last colon is still a valid
           address, matching what 2.4 actually logs.
+
+    - os_error :: The error of the OS that 2.4 writes ahead of the client,
+          such as C<(13)Permission denied>. 2.2 writes it behind the client,
+          where it is a part of the message.
 
     - code :: The AHnnnnn error code of 2.4 lines.
 
@@ -92,14 +98,20 @@ sub parse {
 		\s+
 		\[(?:([\w\-]*):)?([a-z]+\d*)\]          # optional module (may be empty, as [:error]), level
 		(?:\s+\[pid\ (\d+)(?::tid\ (\d+))?\])?  # 2.4 pid and tid
-		(?:\s+\[client\ ([^\]]+)\])?            # client, split below
+		(?:                                     # what 2.4 may have ahead of the client
+			(?:\s+[^\s\[\]]+\.c\(\d+\):)?       # source file and line
+			(?:\s+(\(-?\d+\)[^\[\]:]+):)?       # OS error
+			(?=\s+\[(?:client|remote)\ )
+		)?
+		(?:\s+\[(?:client|remote)\ ([^\]]+)\])? # client, split below
 		\s*
 		(?:(AH\d+):\s*)?                        # 2.4 error code
-		(.*)                                    # message
-		$/x
+		(.*)                                    # message, newlines and all when joined
+		$/xs
 		)
 	{
-		my ( $time, $module, $level, $pid, $tid, $client_raw, $code, $message ) = ( $1, $2, $3, $4, $5, $6, $7, $8 );
+		my ( $time, $module, $level, $pid, $tid, $os_error, $client_raw, $code, $message )
+			= ( $1, $2, $3, $4, $5, $6, $7, $8, $9 );
 
 		# the 2.4 prefork empty module form, [:error]
 		if ( defined($module) && $module eq '' ) {
@@ -117,6 +129,7 @@ sub parse {
 			'tid'         => $tid,
 			'client'      => $client,
 			'client_port' => $client_port,
+			'os_error'    => $os_error,
 			'code'        => $code,
 			'message'     => $message,
 		};

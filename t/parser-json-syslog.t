@@ -61,6 +61,15 @@ $parsed = App::Baphomet::Parser::parse( 'json_syslog', '{"PROGRAM":"sshd","MESSA
 ok( defined($parsed), 'empty MESSAGE still parses' );
 is( $parsed->{message}, '', 'and carries a empty message' );
 
+# the one key in two cases... syslog-ng's own is taken, every time, unless empty
+foreach ( 1 .. 50 ) {
+	my $twice = App::Baphomet::Parser::parse( 'json_syslog',
+		'{"message":"other","MESSAGE":"real","Program":"other","PROGRAM":"sshd","HOST":"","host":"mail01"}' );
+	if ( $twice->{message} ne 'real' || $twice->{daemon} ne 'sshd' || $twice->{hostname} ne 'mail01' ) {
+		fail('the uppercase key wins over another case of it');
+	}
+}
+
 # garbage
 is( App::Baphomet::Parser::parse( 'json_syslog', '{"PROGRAM":"sshd","MESSAGE":' ), undef,
 	'truncated JSON returns undef' );
