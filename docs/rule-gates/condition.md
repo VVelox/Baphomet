@@ -121,7 +121,7 @@ tests:
 - `raw/huawei-auth-bruteforce` :: `ssh or shell or ftp or web` over the huawei munger's module and mnemonic.
 - `syslog/baphomet_errors` and most of the other `_errors` rules :: `1 of them` over a munger's fields, with no `message_regexp`.
 - `syslog/named_errors` :: `has_zone and 1 of fail_*`, a prefix quantifier behind a selection every hit needs.
-- `raw/fortinet-attack` and `raw/fortinet-policy` :: `modern or legacy`, the one event under its `logid` and its older `log_id` form.
+- `raw/fortinet-attack` and `raw/fortinet-policy` :: `modern or legacy`, the one event under its `logid` and its older `log_id` form. The first also has a `not` over the events it trims.
 
 ## See also
 

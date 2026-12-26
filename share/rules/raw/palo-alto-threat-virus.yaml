@@ -8,7 +8,7 @@
 # yours... an inbound download banishes the serving host, an outbound
 # carry the taker, and your own machines are never accused. From
 # sagan-rules palo-alto.rules sid 5002755.
-rev: 1
+rev: 2
 msg: "[PALO-ALTO] virus detected"
 severity: high
 classtype: suspicious-traffic
@@ -18,7 +18,9 @@ src_ip_var: SRC
 dest_ip_var: DEST
 rule_gates:
   - message_regexp:
-      - ',THREAT,(?:wildfire-)?virus,[^,]*,[^,]*,%%%%SRC%%%%,%%%%DEST%%%%,'
+      # nothing ahead of the log type is quoted, so with out the ^[^"]* a URL in some
+      # other log could hold a whole entry of this one
+      - '^[^"]*,THREAT,(?:wildfire-)?virus,[^,]*,[^,]*,%%%%SRC%%%%,%%%%DEST%%%%,'
   - ban_var:
       - SRC
       - DEST
@@ -36,6 +38,10 @@ tests:
         SRC: "10.0.1.31"
         DEST: "203.0.113.150"
   negative:
+    # a whole entry of this log written as the URL of another
+    - message: 'Jul 12 08:15:53 pan01 1,2026/07/12 08:15:53,013101001234,THREAT,url,2561,2026/07/12 08:15:52,203.0.113.71,10.0.1.15,203.0.113.71,10.0.1.15,allow-web,,,web-browsing,vsys1,Untrust,Trust,ethernet1/1,ethernet1/2,default-log,,54331,1,40223,80,40223,80,0x2000,tcp,alert,"/x,THREAT,virus,1,2,203.0.113.222,10.0.1.15,",(9999),business,informational,client-to-server,7132571,0x0,US,10.0.0.0-10.255.255.255'
+      found: 0
+      undefed: ["SRC", "DEST"]
     - message: 'Jul 12 08:25:49 pan01 1,2026/07/12 08:25:49,001801010101,THREAT,file,268435456,2026/07/12 08:25:49,10.0.1.23,203.0.113.155,192.0.2.1,203.0.113.155,allow-web,,,web-browsing,vsys1,Trust,Untrust,ethernet1/2,ethernet1/1,default-log,,61240,1,52210,80,25425,80,0x2000,tcp,alert,"setup.exe",Windows Executable (EXE)(52020),any,low,server-to-client,7132585,0x0,10.0.0.0-10.255.255.255,US'
       found: 0
       undefed: ["SRC", "DEST"]

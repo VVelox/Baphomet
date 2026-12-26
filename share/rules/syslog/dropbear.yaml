@@ -8,7 +8,7 @@
 # ::ffff: mapped peer, or the "Exit before auth (user 'x', N fails)" wording,
 # so those arrive with the address alone, which is what the regexps take
 # anyway... the promotion is a bonus where it lands, never the matcher.
-rev: 3
+rev: 4
 msg: "[DROPBEAR] authentication failure"
 severity: high
 classtype: brute-force
@@ -22,7 +22,9 @@ rule_gates:
       - dropbear
   - message_regexp:
       - '^[Ll]ogin attempt for nonexistent user (?:''.*'' )?from (?:::ffff:)?%%%%SRC%%%%:\d+$'
-      - '^[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?%%%%SRC%%%%(?::\d+)?$'
+      # a port may be left off, and is tried for first as 2001:db8::1:5543 reads as one
+      # whole address too
+      - '^[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?(?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)$'
       - '^[Ee]xit before auth \(user ''.+'', \d+ fails\): Max auth tries reached - user ''.+'' from (?:::ffff:)?%%%%SRC%%%%:\d+\s*$'
   - ban_var:
       - SRC
@@ -31,6 +33,15 @@ rule_gates:
       ttl: 21600
 tests:
   positive:
+    # the port is no part of a IPv6 address, short as that is, and may be missing
+    - message: 'Jul 27 01:04:12 mail01 dropbear[1335]: Bad password attempt for ''root'' from 2001:db8::1:5543'
+      found: 1
+      data:
+        SRC: "2001:db8::1"
+    - message: 'Jul 27 01:04:12 mail01 dropbear[1335]: Bad password attempt for ''root'' from 2001:db8::1'
+      found: 1
+      data:
+        SRC: "2001:db8::1"
     - message: "Mar 24 15:25:51 buffalo1 dropbear[4092]: bad password attempt for 'root' from 198.51.100.87:5543"
       found: 1
       data:

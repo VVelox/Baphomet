@@ -11,7 +11,7 @@
 # Detection-only, and not to be flipped to ban_var... the address is what the
 # attacker wrote there, so a ban lands on whoever they named. It sets no brand
 # either, as that would have every reader of the brands accuse the same victim.
-rev: 1
+rev: 2
 msg: "[JUNIPER] screen alarm - packet with a forged source"
 severity: medium
 classtype: suspicious-traffic
@@ -20,13 +20,31 @@ references:
 src_ip_var: SRC
 rule_gates:
   - message_regexp:
+      # 2001:db8::1:5543 reads as one whole address too, so where there is a port, as
+      # TCP and UDP have, it is tried for first
+      - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP)(?:_LS)?: (?i:IP spoofing|Land attack)! source: %%%%SRC%%%%:\d+(?![\w:])'
       - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)?: (?i:IP spoofing|Land attack)! source: %%%%SRC%%%%'
       - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)? \[junos@\S+ .*?attack-name="(?i:IP spoofing|Land attack)!".*?source-address="%%%%SRC%%%%"'
+      - '^(?:(?! [Uu]ser |["'']).)*system-(?:alert|critical|emergency)-\d{5}: (?i:IP spoofing|Land attack)! From %%%%SRC%%%%:\d+ to \S+, proto (?:TCP|UDP)\b'
       - '^(?:(?! [Uu]ser |["'']).)*system-(?:alert|critical|emergency)-\d{5}: (?i:IP spoofing|Land attack)! From %%%%SRC%%%%'
   - detection_var:
       - SRC
 tests:
   positive:
+    # the port is no part of a IPv6 address, short as that is... and with no port the
+    # last of the address is no port
+    - message: 'Jul 12 08:15:50 srx01 RT_IDS: RT_SCREEN_TCP: IP spoofing! source: 2001:db8::1:5543, destination: 2001:db8::10:80, zone name: untrust, interface name: ge-0/0/0.0, action: drop'
+      found: 1
+      data:
+        SRC: "2001:db8::1"
+    - message: 'Jul 12 08:15:50 srx01 RT_IDS: RT_SCREEN_IP: IP spoofing! source: 2001:db8::7:1, destination: 2001:db8::10, zone name: untrust, interface name: ge-0/0/0.0, action: drop'
+      found: 1
+      data:
+        SRC: "2001:db8::7:1"
+    - message: 'Jul 12 08:16:31 fw02 ns5xp: NetScreen device_id=ns5xp [Root]system-alert-00016: IP spoofing! From 2001:db8::1:5543 to 2001:db8::10:135, proto TCP (zone Untrust, int untrust). Occurred 1 times. (2026-07-12 08:16:31)'
+      found: 1
+      data:
+        SRC: "2001:db8::1"
     - message: 'Jul 12 08:15:55 srx01 RT_IDS: RT_SCREEN_IP: IP spoofing! source: 198.51.100.7, destination: 192.0.2.10, protocol-id: 17, zone name: untrust, interface name: ge-0/0/0.0, action: drop'
       found: 1
       data:

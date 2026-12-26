@@ -7,7 +7,7 @@
 # sagan-rules juniper.rules CVE rules folded into one. A success down
 # this road is a verdict, not a tally... classtype successful-admin
 # carried, which sets no standard brand.
-rev: 1
+rev: 2
 msg: "[JUNIPER] ScreenOS backdoor admin login (CVE-2015-7755)"
 severity: critical
 classtype: successful-admin
@@ -19,7 +19,9 @@ src_ip_var: SRC
 max_score: 1
 rule_gates:
   - message_regexp:
-      - 'system-warning-00515: Admin user (?i:"?(?:system|username)"?) has logged on via \S+ from %%%%SRC%%%%'
+      # a port may be left off, and is tried for first as 2001:db8::1:5543 reads as one
+      # whole address too
+      - 'system-warning-00515: Admin user (?i:"?(?:system|username)"?) has logged on via \S+ from (?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)(?![\w:])'
   - ban_var:
       - SRC
 tests:
@@ -32,6 +34,11 @@ tests:
       found: 1
       data:
         SRC: "198.51.100.77"
+    # the port is no part of a IPv6 address, short as that is
+    - message: 'Jul 12 06:01:30 fw02 ns5xp: NetScreen device_id=ns5xp [Root]system-warning-00515: Admin user system has logged on via SSH from 2001:db8::1:5543 (2026-07-12 06:01:30)'
+      found: 1
+      data:
+        SRC: "2001:db8::1"
   negative:
     - message: 'Jul 12 06:02:00 fw02 ns5xp: NetScreen device_id=ns5xp [Root]system-warning-00515: Admin user "netscreen" has logged on via SSH from 192.168.1.10:51000 (2026-07-12 06:02:00)'
       found: 0

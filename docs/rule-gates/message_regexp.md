@@ -71,6 +71,11 @@ captures win over a field of the same name that
 everything those decoded that the regexp did not recapture rides along in
 the offense's data.
 
+A IPv6 address with a port and no brackets, `2001:db8::1:5543`, is a address
+whole as well, so `%%%%SRC%%%%(?::\d+)?` takes the port for the last of it.
+Write `(?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)` with a anchor behind it, which tries
+for the port first.
+
 **http_error is plain.** Every entry is a string, a plain Perl regexp with
 no tokens and no key. Named captures still go into the data, but the
 parsed line's fields... `client`, `level`, `module`, `message`, and the

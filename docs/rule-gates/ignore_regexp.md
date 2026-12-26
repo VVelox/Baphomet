@@ -36,6 +36,12 @@ and the primitive fragments, nothing being captured from either. On
 http_error it is a plain Perl regexp. An empty list is legal and turns
 nothing away.
 
+A line often holds text the client wrote, a URL or an account, and one that
+can write what a regexp here looks for can hide from the rule. So look for it
+where only the daemon writes, as `raw/palo-alto-threat-exploit` does in
+counting the fields ahead of the action. Where a munger names the field, a
+`not` in a [`condition`](condition.md) reads that alone.
+
 ## Where it goes
 
 **Above what it is to stop.** It reads nothing but the parsed line, so it
@@ -82,10 +88,9 @@ tests:
 ## Shipped rules using it
 
 - `syslog/monit` :: The denial with an empty username, the ignoreregex fail2ban's filter suggests.
-- `raw/fortinet-attack` :: Low and info severity events, the anonymous cipher signature, and URL blocks, ahead of the munger-read condition.
 - `raw/fortinet-system` :: Cleared alarms, logouts, and port changes, the routine half of the system log.
 - `raw/palo-alto-threat-exploit` :: Threats the firewall already reset both ways.
-- `raw/palo-alto-threat-infected` :: Blocks of online personal storage, a category and not a infection.
+- `raw/palo-alto-threat-infected` :: The online personal storage app, a site to keep files on and not a infection.
 
 ## See also
 

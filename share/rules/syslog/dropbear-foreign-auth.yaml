@@ -15,7 +15,7 @@
 #
 # List AHEAD of syslog/dropbear: a domestic event is vetoed here without being
 # consumed, and falls through to be counted there exactly as before.
-rev: 3
+rev: 4
 msg: "[DROPBEAR] authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -33,7 +33,9 @@ rule_gates:
       - '^(?:Password|Pubkey) auth succeeded for ''(?<USER>[^'']*)''(?: with \S+ key \S+)? from (?:::ffff:)?%%%%SRC%%%%:\d+'
       # and everything syslog/dropbear counts, verbatim
       - '^[Ll]ogin attempt for nonexistent user (?:''.*'' )?from (?:::ffff:)?%%%%SRC%%%%:\d+$'
-      - '^[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?%%%%SRC%%%%(?::\d+)?$'
+      # a port may be left off, and is tried for first as 2001:db8::1:5543 reads as one
+      # whole address too
+      - '^[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?(?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)$'
       - '^[Ee]xit before auth \(user ''.+'', \d+ fails\): Max auth tries reached - user ''.+'' from (?:::ffff:)?%%%%SRC%%%%:\d+\s*$'
   - country:
       isnot:
@@ -44,6 +46,25 @@ rule_gates:
       - SRC
 tests:
   positive:
+    # the port is no part of a IPv6 address, short as that is, and may be missing
+    - message: 'Jul 27 01:04:12 mail01 dropbear[1335]: Bad password attempt for ''root'' from 2001:db8::1:5543'
+      found: 1
+      geo:
+        countries:
+          "2001:db8::1": NL
+        lists:
+          home: [ US ]
+      data:
+        SRC: "2001:db8::1"
+    - message: 'Jul 27 01:04:12 mail01 dropbear[1335]: Bad password attempt for ''root'' from 2001:db8::1'
+      found: 1
+      geo:
+        countries:
+          "2001:db8::1": NL
+        lists:
+          home: [ US ]
+      data:
+        SRC: "2001:db8::1"
     # a foreign login that worked
     - message: "Mar 24 15:25:51 buffalo1 dropbear[4092]: Password auth succeeded for 'neti' from 203.0.113.9:5543"
       geo:

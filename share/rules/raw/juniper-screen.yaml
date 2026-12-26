@@ -15,7 +15,7 @@
 # network-scan, so the source wears recon for the standard-vocabulary
 # readers. IP spoofing, and the Land attack, are raw/juniper-spoof's,
 # their source being forged.
-rev: 2
+rev: 3
 msg: "[JUNIPER] screen alarm - scan/flood/malformed traffic"
 severity: medium
 classtype: network-scan
@@ -27,8 +27,12 @@ rule_gates:
       # the head may hold no account, or a login could be tried with a whole alarm of
       # somebody else's for a name. a alarm whose source is forged is
       # raw/juniper-spoof's
+      # 2001:db8::1:5543 reads as one whole address too, so where there is a port, as
+      # TCP and UDP have, it is tried for first
+      - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP)(?:_LS)?: (?!(?i:IP spoofing|Land attack)!)[^!]+! source: %%%%SRC%%%%:\d+(?![\w:])'
       - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)?: (?!(?i:IP spoofing|Land attack)!)[^!]+! source: %%%%SRC%%%%'
       - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)? \[junos@\S+ (?!.*attack-name="(?i:IP spoofing|Land attack)!).*?source-address="%%%%SRC%%%%"'
+      - '^(?:(?! [Uu]ser |["'']).)*system-(?:alert|critical|emergency)-\d{5}: (?!(?i:IP spoofing|Land attack)!)[^!]+! From %%%%SRC%%%%:\d+ to \S+, proto (?:TCP|UDP)\b'
       - '^(?:(?! [Uu]ser |["'']).)*system-(?:alert|critical|emergency)-\d{5}: (?!(?i:IP spoofing|Land attack)!)[^!]+! From %%%%SRC%%%%'
   - ban_var:
       - SRC
@@ -37,6 +41,20 @@ rule_gates:
       ttl: 86400
 tests:
   positive:
+    # the port is no part of a IPv6 address, short as that is... and with no port the
+    # last of the address is no port
+    - message: 'Jul 12 08:15:50 srx01 RT_IDS: RT_SCREEN_TCP: SYN flood! source: 2001:db8::1:5543, destination: 2001:db8::10:80, zone name: untrust, interface name: ge-0/0/0.0, action: drop'
+      found: 1
+      data:
+        SRC: "2001:db8::1"
+    - message: 'Jul 12 08:15:50 srx01 RT_IDS: RT_SCREEN_ICMP: ICMP flood! source: 2001:db8::7:1, destination: 2001:db8::10, zone name: untrust, interface name: ge-0/0/0.0, action: drop'
+      found: 1
+      data:
+        SRC: "2001:db8::7:1"
+    - message: 'Jul 12 08:16:31 fw02 ns5xp: NetScreen device_id=ns5xp [Root]system-alert-00016: Port scan! From 2001:db8::1:5543 to 2001:db8::10:135, proto TCP (zone Untrust, int untrust). Occurred 1 times. (2026-07-12 08:16:31)'
+      found: 1
+      data:
+        SRC: "2001:db8::1"
     - message: "Jul 12 08:15:50 srx01 RT_IDS: RT_SCREEN_TCP: SYN flood! source: 198.51.100.7:31337, destination: 192.0.2.10:80, zone name: untrust, interface name: ge-0/0/0.0, action: alarm-without-drop"
       found: 1
       data:
