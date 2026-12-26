@@ -1,20 +1,21 @@
 ---
-# The screens... the scan, flood, spoof, and malformed-packet
+# The screens... the scan, flood, and malformed-packet
 # detections a Juniper firewall runs at the gate. Two generations
 # speak here: SRX-era JunOS tags them RT_SCREEN_TCP/UDP/ICMP/IP (and
 # their logical-system _LS twins) in either the traditional
 # "<name>! source:" prose or the structured-data ledger, while the old
 # NetScreen/ScreenOS boxes cry "system-alert-000xx: <name>! From
-# <src>". Fifteen per-name rules from sagan-rules juniper.rules
+# <src>". Fourteen per-name rules from sagan-rules juniper.rules
 # (Fragmented traffic, FIN but no ACK, Port scan, ICMP fragment,
-# Malicious URL, Large ICMP, no-TCP-flag, SYN flood, Teardrop, IP
-# spoofing, ICMP flood, SYN fragment, Unknown protocol, Bad IP option,
-# SYN-ACK-ACK) folded into the shapes they all share... the alarm bang
+# Malicious URL, Large ICMP, no-TCP-flag, SYN flood, Teardrop, ICMP
+# flood, SYN fragment, Unknown protocol, Bad IP option, SYN-ACK-ACK)
+# folded into the shapes they all share... the alarm bang
 # and the named source. Their classtypes ranged suspicious-traffic
 # through network-scan and denial-of-service; consolidated under
 # network-scan, so the source wears recon for the standard-vocabulary
-# readers.
-rev: 1
+# readers. IP spoofing, and the Land attack, are raw/juniper-spoof's,
+# their source being forged.
+rev: 2
 msg: "[JUNIPER] screen alarm - scan/flood/malformed traffic"
 severity: medium
 classtype: network-scan
@@ -23,9 +24,12 @@ references:
 src_ip_var: SRC
 rule_gates:
   - message_regexp:
-      - 'RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)?: [^!]+! source: %%%%SRC%%%%'
-      - 'RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)? \[junos@\S+ .*?source-address="%%%%SRC%%%%"'
-      - 'system-(?:alert|critical|emergency)-\d{5}: [^!]+! From %%%%SRC%%%%'
+      # the head may hold no account, or a login could be tried with a whole alarm of
+      # somebody else's for a name. a alarm whose source is forged is
+      # raw/juniper-spoof's
+      - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)?: (?!(?i:IP spoofing|Land attack)!)[^!]+! source: %%%%SRC%%%%'
+      - '^(?:(?! [Uu]ser |["'']).)*RT_SCREEN_(?:TCP|UDP|ICMP|IP)(?:_LS)? \[junos@\S+ (?!.*attack-name="(?i:IP spoofing|Land attack)!).*?source-address="%%%%SRC%%%%"'
+      - '^(?:(?! [Uu]ser |["'']).)*system-(?:alert|critical|emergency)-\d{5}: (?!(?i:IP spoofing|Land attack)!)[^!]+! From %%%%SRC%%%%'
   - ban_var:
       - SRC
   - mark:
@@ -58,6 +62,20 @@ tests:
       data:
         SRC: "198.51.100.44"
   negative:
+    # a forged source is raw/juniper-spoof's
+    - message: 'Jul 12 08:15:55 srx01 RT_IDS: RT_SCREEN_IP: IP spoofing! source: 198.51.100.7, destination: 192.0.2.10, protocol-id: 17, zone name: untrust, interface name: ge-0/0/0.0, action: drop'
+      found: 0
+      undefed: ["SRC"]
+    - message: 'Jul 12 08:16:21 srx01 RT_IDS - RT_SCREEN_TCP [junos@2636.1.1.1.2.129 attack-name="Land attack!" source-address="192.0.2.10" source-port="80" destination-address="192.0.2.10" destination-port="80" source-zone-name="untrust" interface-name="ge-0/0/0.0" action="drop"]'
+      found: 0
+      undefed: ["SRC"]
+    - message: 'Jul 12 08:16:32 fw02 ns5xp: NetScreen device_id=ns5xp [Root]system-alert-00008: IP spoofing! From 203.0.113.5:53730 to 192.0.2.1:135, proto TCP (zone Untrust, int untrust). Occurred 1 times. (2026-07-12 08:16:32)'
+      found: 0
+      undefed: ["SRC"]
+    # a whole alarm written as the account of a failed login
+    - message: 'Jul 12 08:15:50 srx01 sshd[1]: SSHD_LOGIN_FAILED: Login failed for user ''RT_SCREEN_TCP: SYN flood! source: 203.0.113.222'' from host ''198.51.100.8'''
+      found: 0
+      undefed: ["SRC"]
     - message: "Jul 12 08:20:00 srx01 RT_FLOW: RT_FLOW_SESSION_DENY: session denied 198.51.100.7/31337->192.0.2.10/23 junos-telnet 6(0) default-deny untrust trust"
       found: 0
       undefed: ["SRC"]

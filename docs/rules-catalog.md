@@ -574,9 +574,9 @@ syslog rules.
   `routeros-auth` (banning), login failures over web, Winbox, ssh and the
   rest
 - Cisco ASA/PIX (`%ASA-` syslog) :: `cisco-asa-auth-bruteforce`,
-  `-auth-failed`, `-vpn-auth`, `-exploit`, `-scan`, `-spoof` (banning);
-  `-auth-user`, `-rapid-grants`, `-system` (detection-only); `-breach`
-  (reader)
+  `-auth-failed`, `-vpn-auth`, `-exploit`, `-scan` (banning);
+  `-auth-user`, `-rapid-grants`, `-spoof`, `-system` (detection-only);
+  `-breach` (reader)
 - Citrix NetScaler/ADC :: `citrix-appfw-web`, `-appfw-xml`,
   `-appfw-xml-dos`, `-auth-bruteforce`, `-cli-shell-bypass` (banning);
   `-appfw-config`, `-vpn-denied`, `-cert-expiry` (detection-only);
@@ -591,10 +591,10 @@ syslog rules.
 - Juniper JunOS/SRX/ScreenOS :: `juniper-auth-bruteforce`, `-screen`,
   `-vpn-auth`, `-vpn-probe`, `-idp`, `-screenos-backdoor`
   (CVE-2015-7755) (banning); `-auth-anomaly`, `-appddos`, `-idp-system`,
-  `-system` (detection-only)
+  `-spoof`, `-system` (detection-only)
 - Huawei VRP (`Key=Value` pairs, munger read) ::
   `huawei-auth-bruteforce`, `-dos`, `-attack`, `-scan` (banning);
-  `-net-health` (detection-only, munger read); `-config-change`,
+  `-net-health`, `-spoof` (detection-only, munger read); `-config-change`,
   `-system` (detection-only, regexp over the message)
 - Palo Alto PAN-OS (CSV) :: `palo-alto-auth-bruteforce`,
   `-vpn-bruteforce`, `-threat-exploit`, `-threat-virus` (banning, the
@@ -602,9 +602,13 @@ syslog rules.
   `-threat-infected`, `-system` (detection-only)
 - SonicWall SonicOS (`key=value`, munger read) :: `sonicwall-scan`,
   `-auth-bruteforce`, `-attack`, `-flood` (banning);
-  `-security-services`, `-policy` (detection-only, munger read);
+  `-security-services`, `-policy`, `-spoof` (detection-only, munger read);
   `-vpn-cert`, `-wlan`, `-config`, `-system` (detection-only, regexp
   over the message)
+
+The `-spoof` rules hold the events whose source address is forged: IP spoofing,
+Smurf, and the Land attack, a packet sent with the target's own address as its
+source. The address logged is the victim's, so these report and never ban.
 
 ## Coverage
 

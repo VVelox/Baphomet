@@ -1,7 +1,7 @@
 ---
-# The attack-defense module's other verdicts... the thirteen misc-attack
-# names of SEC/4/ATCKDF in sagan-rules huawei.rules, the crafted-packet
-# and probe shapes: IP spoof, Time stamp, Ip options, Ip option source
+# The attack-defense module's other verdicts... twelve of the thirteen
+# misc-attack names of SEC/4/ATCKDF in sagan-rules huawei.rules, the
+# crafted-packet and probe shapes: Time stamp, Ip options, Ip option source
 # route, Ip options route record, Redirect, Trace route, Unreachable,
 # Udp flood, other-protocol, IP Fragment, Ftp Bounce, Tcp flag. Folded
 # into one alternation, banning the sender. Udp flood sits here rather
@@ -10,8 +10,9 @@
 # the split being by classtype. VRP speaks syslog natively; the %%01
 # info-center framing with a (Key=Value, ...) tail carrying SourceIp= is
 # the one realistic shape assumed, the severity digit left loose. The
-# port-scan name lives in raw/huawei-scan, where the recon brand belongs.
-rev: 2
+# port-scan name lives in raw/huawei-scan, where the recon brand belongs,
+# and IP spoof in raw/huawei-spoof, its source being forged.
+rev: 3
 msg: "[HUAWEI] crafted-packet attack detected by attack-defense"
 severity: medium
 classtype: misc-attack
@@ -35,15 +36,11 @@ rule_gates:
       - field: hw_AttackType
         op: re
         nocase: true
-        value: '^(?:IP spoof|Time stamp|Ip options route record|Ip option source route|Ip options|Redirect|Trace route|Unreachable|Udp flood|Other-protocol|IP Fragment|Ftp Bounce|Tcp flag) attack$'
+        value: '^(?:Time stamp|Ip options route record|Ip option source route|Ip options|Redirect|Trace route|Unreachable|Udp flood|Other-protocol|IP Fragment|Ftp Bounce|Tcp flag) attack$'
   - ban_var:
       - hw_offender_ip
 tests:
   positive:
-    - message: 'Jul 12 08:15:50 fw01 %%01SEC/4/ATCKDF(l): The anti-attack module detected an attack. (AttackType=IP spoof attack, SourceIp=203.0.113.61, DestinationIp=192.0.2.10, ReceiveInterface=GigabitEthernet0/0/1, TotalPackets=44)'
-      found: 1
-      data:
-        hw_offender_ip: "203.0.113.61"
     - message: 'Jul 12 08:15:51 fw01 %%01SEC/4/ATCKDF(l): The anti-attack module detected an attack. (AttackType=Ip option source route attack, SourceIp=198.51.100.32, DestinationIp=192.0.2.10, ReceiveInterface=GigabitEthernet0/0/1, TotalPackets=6)'
       found: 1
       data:
@@ -57,6 +54,9 @@ tests:
       data:
         hw_offender_ip: "2001:db8::42"
   negative:
+    # a forged source is raw/huawei-spoof's
+    - message: 'Jul 12 08:15:50 fw01 %%01SEC/4/ATCKDF(l): The anti-attack module detected an attack. (AttackType=IP spoof attack, SourceIp=203.0.113.61, DestinationIp=192.0.2.10, ReceiveInterface=GigabitEthernet0/0/1, TotalPackets=44)'
+      found: 0
     - message: 'Jul 12 08:25:49 fw01 %%01SEC/4/ATCKDF(l): The anti-attack module detected an attack. (AttackType=Syn flood attack, SourceIp=203.0.113.21, DestinationIp=192.0.2.10, ReceiveInterface=GigabitEthernet0/0/1, TotalPackets=2038)'
       found: 0
     - message: 'Jul 12 08:25:50 fw01 %%01SEC/4/ATCKDF(l): The anti-attack module detected an attack. (AttackType=Port scan attack, SourceIp=203.0.113.50, DestinationIp=192.0.2.10, ReceiveInterface=GigabitEthernet0/0/1, TotalPackets=200)'

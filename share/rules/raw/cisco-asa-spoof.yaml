@@ -11,7 +11,15 @@
 # suspicious-traffic, network-event, and unsuccessful-admin... the
 # dominant suspicious-traffic is carried. The MAC-only spoof 322001
 # names no address and sits in raw/cisco-asa-system instead.
-rev: 2
+#
+# Detection-only, and not to be flipped to ban_var... the address is what the
+# attacker wrote there, so a ban lands on whoever they named. It sets no brand
+# either, as that would have every reader of the brands accuse the same victim.
+# In a spoof the ASA is saying the address is not real, and a fragment, a DNS
+# answer, or a RIP packet is sent with out a connection that would prove it.
+# 201006 is the odd one out, being the ASA failing to open the rsh connection
+# back, which is no attack by the address it names.
+rev: 3
 msg: "[CISCO-ASA] spoofed / forged traffic denied"
 severity: high
 classtype: suspicious-traffic
@@ -29,7 +37,7 @@ rule_gates:
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-201006: RCMD backconnection failed for %%%%SRC%%%%/\d+'
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-107001: RIP auth failed from %%%%SRC%%%%:'
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-312001: RIP hdr failed from %%%%SRC%%%%:'
-  - ban_var:
+  - detection_var:
       - SRC
 tests:
   positive:

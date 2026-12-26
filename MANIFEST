@@ -336,6 +336,7 @@ share/rules/raw/huawei-config-change.yaml
 share/rules/raw/huawei-dos.yaml
 share/rules/raw/huawei-net-health.yaml
 share/rules/raw/huawei-scan.yaml
+share/rules/raw/huawei-spoof.yaml
 share/rules/raw/huawei-system.yaml
 share/rules/raw/juniper-appddos.yaml
 share/rules/raw/juniper-auth-anomaly.yaml
@@ -344,6 +345,7 @@ share/rules/raw/juniper-idp-system.yaml
 share/rules/raw/juniper-idp.yaml
 share/rules/raw/juniper-screen.yaml
 share/rules/raw/juniper-screenos-backdoor.yaml
+share/rules/raw/juniper-spoof.yaml
 share/rules/raw/juniper-system.yaml
 share/rules/raw/juniper-vpn-auth.yaml
 share/rules/raw/juniper-vpn-probe.yaml
@@ -375,6 +377,7 @@ share/rules/raw/sonicwall-flood.yaml
 share/rules/raw/sonicwall-policy.yaml
 share/rules/raw/sonicwall-scan.yaml
 share/rules/raw/sonicwall-security-services.yaml
+share/rules/raw/sonicwall-spoof.yaml
 share/rules/raw/sonicwall-system.yaml
 share/rules/raw/sonicwall-vpn-cert.yaml
 share/rules/raw/sonicwall-wlan.yaml
