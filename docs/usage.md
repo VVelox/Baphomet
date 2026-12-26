@@ -53,7 +53,7 @@ A galla's status block includes its watchers with their effective settings,
 its stats (lines seen, lines that did not parse, matches, bans, ban
 errors... galla-wide totals plus `per_watcher` and `per_rule` breakdowns),
 how many IPs it is currently counting, and any bans pending retry because
-Ereshkigal could not be reached. The stats survive a restart via the stats
+Ereshkigal could not be reached or refused them. The stats survive a restart via the stats
 tablet, so the totals mean since first loosing.
 
 Everything also logs to syslog under the daemon facility... the manager as

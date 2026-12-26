@@ -133,8 +133,11 @@ rather than on traffic belongs to the sweeper, a pass each galla makes
 every ten seconds...
 
 - retry the pending bans... bans and subnet bans Ereshkigal could not be
-  reached for go out again, batched, and stay pending for the next sweep
-  if it still can not be reached.
+  reached for, or that its kur refused, go out again, batched, and stay
+  pending for the next sweep if they fail again. A ban sent to a `fan_out`
+  gate has landed once any one member takes it. A member that did not is
+  logged and counted in `ban_errors` but not retried, as sending the ban
+  again would restart its time on every member that has it.
 - age out the quiet... counter entries, subnet buckets, and
   distinct-counting sets whose newest hit is over a day old are dropped,
   shadow families included, so an IP never seen again does not linger.
@@ -216,7 +219,7 @@ where it could not answer. A galla's own report...
 - `stats` :: the running stats totals
 - `tracked_ips` :: how many IPs carry live hits
 - `tracked_subnets` :: how many subnets carry live tallies
-- `pending_bans` :: IPs banished but not yet heard by Ereshkigal
+- `pending_bans` :: IPs banished but not yet taken by Ereshkigal, unreachable or refusing
 - `pending_cidr_bans` :: the subnet twin of `pending_bans`
 - `recidive` :: the kur banishments escalate to, or null
 
@@ -310,7 +313,7 @@ restart or a crash does not forget what it was in the middle of...
 ├── galla.<kur>.counters.csv      still-live hits, per IP and per rule bucket
 ├── galla.<kur>.subnet.csv        the per-subnet tallies
 ├── galla.<kur>.distinct.jsonl    distinct-counting sets
-├── galla.<kur>.pending.csv       bans Ereshkigal could not be reached for
+├── galla.<kur>.pending.csv       bans Ereshkigal has not taken yet
 ├── galla.<kur>.pending_cidr.csv  the subnet twin of pending
 ├── galla.<kur>.positions.csv     file, inode, and byte offset per followed log
 ├── galla.<kur>.cursors.csv       journal cursors, one per journal watcher
@@ -338,7 +341,7 @@ Tablet by tablet, what the rows hold...
   rule has seen from an address... `rule`, `ip`, `value`, and the value's
   newest `epoch`, so a restart resumes a partial cardinality count.
 - `pending.csv` :: `ip,ban_time`. One row per ban Ereshkigal could not be
-  reached for... `ban_time` in seconds, empty meaning the kur's default.
+  reached for or refused... `ban_time` in seconds, empty meaning the kur's default.
 - `pending_cidr.csv` :: `net,ban_time`. The subnet twin, a network where
   the address would be.
 - `positions.csv` :: `file,inode,offset`. Where each followed log was last

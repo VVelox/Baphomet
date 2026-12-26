@@ -524,6 +524,7 @@ t/groups-shipped.t
 t/dns-async.t
 t/dns-async-live.t
 t/dns-hostile-names.t
+t/ban-refused.t
 t/galla.t
 t/ignore-ips.t
 t/kur-client-async.t

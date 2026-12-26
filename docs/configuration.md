@@ -631,7 +631,10 @@ Every offender that would feed the per-IP count also feeds its network's
 bucket, keyed by the masked CIDR (`65.49.1.118` under a `/24` becomes
 `65.49.1.0/24`). When a network's bucket crosses `subnet_max_score` within
 `subnet_find_time`, the whole CIDR is banished through Ereshkigal's `cidr_ban`,
-which the target kur must have `enable_cidr` on to honor.
+which the target kur must have `enable_cidr` on to honor. A kur with it off
+refuses the ban, which then stays pending and is retried every sweep, logging
+the refusal each time... or, where its `cidr_silent_drop` is set, drops it, and
+the network is never banned.
 
 The per-IP ban is untouched... a member can still cross `max_score` and be
 banished on its own. IPv4 and IPv6 keep wholly separate buckets, and only a

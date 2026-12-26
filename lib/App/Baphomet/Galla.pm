@@ -21,6 +21,7 @@ use POSIX                                    qw( strftime );
 use Socket                                   qw( AF_INET AF_INET6 inet_pton );
 use Sys::Hostname                            ();
 use Ereshkigal::Client                       ();
+use Ereshkigal::IP                           qw( normalize_ip normalize_cidr );
 use App::Baphomet::Config
 	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family );
 use App::Baphomet::Parser      ();
@@ -2018,10 +2019,10 @@ The socket is chmoded to 0600 given only the manager, running as the same
 user, talks to it.
 
 A sweeper runs every ten seconds, retrying bans Ereshkigal could not be
-reached for, dropping match counts that have aged out of find_time, and
-re-expanding any globs in the log specs of the watchers... new matches
-get followed and vanished matches get dropped, while literal entries are
-never dropped.
+reached for or refused, dropping match counts that have aged out of
+find_time, and re-expanding any globs in the log specs of the watchers...
+new matches get followed and vanished matches get dropped, while literal
+entries are never dropped.
 
 The JSON commands handled are as below.
 
@@ -2067,7 +2068,8 @@ The result...
     - tracked_subnets :: How many subnets have live tallies, v4 and v6
           together.
 
-    - pending_bans :: IPs banished but not yet heard by Ereshkigal.
+    - pending_bans :: IPs banished but not yet taken by Ereshkigal, whether
+          it could not be reached or its kur refused.
 
     - pending_cidr_bans :: The subnet twin of pending_bans.
 
@@ -5673,8 +5675,8 @@ sub _ban_ips {
 			$ban_time,
 			undef,
 			sub {
-				my ($error) = @_;
-				$self->_ban_delivered( $ip, $ban_time, $error );
+				my ($errors) = @_;
+				$self->_ban_delivered( $ip, $ban_time, $errors->{$ip} );
 				return;
 			}
 		);
@@ -5905,8 +5907,8 @@ sub _ban_subnet {
 		$ban_time,
 		undef,
 		sub {
-			my ($error) = @_;
-			$self->_subnet_ban_delivered( $network, $ban_time, $error );
+			my ( $errors, $dropped ) = @_;
+			$self->_subnet_ban_delivered( $network, $ban_time, $errors->{$network}, $dropped->{$network} );
 			return;
 		}
 	);
@@ -5916,20 +5918,22 @@ sub _ban_subnet {
 
 # the CIDR delivery bookkeeping, the twin of _ban_delivered... the record
 # already happened, so this only clears inflight and pends or drops the CIDR.
-# a failure ticks ban_errors
+# a failure ticks ban_errors. a CIDR the kur was told to drop unbanned, its
+# cidr_silent_drop, is said to be that and is not retried
 #
 # args:
 #   $network  :: the CIDR the send was for
 #   $ban_time :: the ban_time it was sent with, kept with it when pended
 #   $error    :: the error string the send failed with, or undef on success
+#   $dropped  :: why the kur dropped it, or undef when it did not
 #
 # returns:
 #   nothing
 #
 # example:
-#   $self->_subnet_ban_delivered( '192.0.2.0/24', 3600, undef );
+#   $self->_subnet_ban_delivered( '192.0.2.0/24', 3600, undef, undef );
 sub _subnet_ban_delivered {
-	my ( $self, $network, $ban_time, $error ) = @_;
+	my ( $self, $network, $ban_time, $error, $dropped ) = @_;
 
 	delete( $self->{inflight_bans}{ 'net:' . $network } );
 
@@ -5942,6 +5946,11 @@ sub _subnet_ban_delivered {
 	}
 
 	delete( $self->{pending_cidr_bans}{$network} );
+	if ( defined($dropped) ) {
+		log_drek( 'info', 'Kur dropped the ban of ' . $network . ', so it is not banished... ' . $dropped,
+			undef, 'galla-' . $self->{name} );
+		return;
+	}
 	log_drek( 'info', 'banished ' . $network . ' to Kur' . ( defined($ban_time) ? ' ban_time=' . $ban_time : '' ),
 		undef, 'galla-' . $self->{name} );
 
@@ -6042,17 +6051,17 @@ sub _spawn_kur_client {
 	return;
 } ## end sub _spawn_kur_client
 
-# one command over the async client, $done->($error) when answered, $error
-# undef on ok. reconnects lazily (calls made while connecting are queued by
-# the client) and, if the manager demands authentication, completes the
-# ownership challenge once on this connection and resends... the same dance
-# the blocking client does
+# one command over the async client, $done->( $error, $result ) when answered,
+# $error undef on ok. reconnects lazily (calls made while connecting are
+# queued by the client) and, if the manager demands authentication, completes
+# the ownership challenge once on this connection and resends... the same
+# dance the blocking client does
 #
 # args:
 #   $command :: the Ereshkigal command, such as 'ban' or 'cidr_ban'
 #   $args    :: the hash ref of its args
-#   $done    :: a code ref called once with the error string, or undef on a
-#               status of ok
+#   $done    :: a code ref called once with the error string, or with undef
+#               and the result of the answer on a status of ok
 #
 # returns:
 #   nothing, the outcome arriving through $done
@@ -6096,7 +6105,7 @@ sub _kur_call {
 			'callback' => sub {
 				my ($response) = @_;
 				if ( $is_ok->($response) ) {
-					$done->(undef);
+					$done->( undef, $response->{result} );
 					return;
 				}
 				my $error = $error_of->($response);
@@ -6125,7 +6134,110 @@ sub _kur_call {
 	return;
 } ## end sub _kur_call
 
-# a ban to the Ereshkigal manager, one ip or an arrayref, $done->($error)
+# reads what became of each subject of a ban or cidr_ban out of the answer.
+# a status of ok from the manager says only that it passed the ban on, each
+# kur's own outcome being inside... the kur down, the firewall refusing the one
+# address, a CIDR on a kur with enable_cidr off. a fan_out gate answers for
+# every member, and a subject any one of them took is banished. what a member
+# beside it would not take is logged and ticked but not retried, as sending it
+# again would start the ban over on every member that has it. a answer with no
+# kurs in it is taken at its status
+#
+# args:
+#   $subjects :: array ref of the addresses or CIDRs that were sent
+#   $field    :: 'ips' or 'cidrs', the key each kur answers under
+#   $error    :: the error the whole request failed with, or undef
+#   $answer   :: the result of the answer, a hash ref of kurs, a kur name to
+#                { ips => { address => { status, error } } }, { error => ... },
+#                or { dropped => 1, reason => ... }, and rejected, a subject to
+#                { error => ... } for what the manager passed to nobody
+#
+# returns:
+#   two hash refs, each keyed by subject as it was sent... the error of every
+#   one no kur took, and the reason for every one dropped by a kur's
+#   cidr_silent_drop. a subject in neither is banished
+#
+# example:
+#   my ( $errors, $dropped ) = $self->_kur_verdict( ['192.0.2.7'], 'ips', undef,
+#       { 'kurs' => { 'sshd' => { 'error' => 'not running' } } } );
+#   # ( { '192.0.2.7' => 'sshd... not running' }, {} )
+sub _kur_verdict {
+	my ( $self, $subjects, $field, $error, $answer ) = @_;
+
+	if ( defined($error) ) {
+		return ( { map { $_ => $error } @{$subjects} }, {} );
+	}
+	if ( !is_plain_hashref($answer) || !is_plain_hashref( $answer->{kurs} ) ) {
+		return ( {}, {} );
+	}
+
+	my $rejected = is_plain_hashref( $answer->{rejected} ) ? $answer->{rejected} : {};
+
+	my ( %errors, %dropped, %missed );
+	foreach my $subject ( @{$subjects} ) {
+		if ( defined( $rejected->{$subject} ) ) {
+			$errors{$subject} = 'rejected by the manager';
+			next;
+		}
+
+		# a kur answers under its own spelling of the subject
+		my $key = ( $field eq 'cidrs' ? normalize_cidr($subject) : normalize_ip($subject) ) // $subject;
+
+		my $taken;
+		my @refusals;
+		my @drops;
+		foreach my $kur ( sort( keys( %{ $answer->{kurs} } ) ) ) {
+			my $said = $answer->{kurs}{$kur};
+			if ( !is_plain_hashref($said) ) {
+				push( @refusals, $kur . '... unusable answer' );
+				next;
+			}
+			if ( $said->{dropped} ) {
+				push( @drops, $kur . '... ' . ( $said->{reason} // 'no reason given' ) );
+				next;
+			}
+			if ( defined( $said->{error} ) ) {
+				push( @refusals, $kur . '... ' . $said->{error} );
+				next;
+			}
+			my $entry = is_plain_hashref( $said->{$field} ) ? $said->{$field}{$key} : undef;
+			if ( is_plain_hashref($entry) && ( $entry->{status} // '' ) ne 'ok' ) {
+				push( @refusals, $kur . '... ' . ( $entry->{error} // 'unknown error' ) );
+				next;
+			}
+			$taken = 1;
+		} ## end foreach my $kur ( sort( keys( %{ $answer->{kurs...}})))
+
+		if ($taken) {
+			foreach my $refusal (@refusals) {
+				push( @{ $missed{$refusal} }, $subject );
+			}
+			next;
+		}
+		if ( @drops && !@refusals ) {
+			$dropped{$subject} = join( ', ', @drops );
+			next;
+		}
+		$errors{$subject} = @refusals ? join( ', ', @refusals ) : 'no kur answered';
+	} ## end foreach my $subject ( @{$subjects} )
+
+	foreach my $refusal ( sort( keys(%missed) ) ) {
+		$self->_tick('ban_errors');
+		log_drek(
+			'err',
+			'banishing '
+				. join( ', ', @{ $missed{$refusal} } )
+				. ' landed, but not on every kur, and will not be retried... '
+				. $refusal,
+			undef,
+			'galla-' . $self->{name}
+		);
+	} ## end foreach my $refusal ( sort( keys(%missed) ) )
+
+	return ( \%errors, \%dropped );
+} ## end sub _kur_verdict
+
+# a ban to the Ereshkigal manager, one ip or an arrayref, $done->($errors)
 # when answered... async over the kur client when it is up, else the
 # blocking _send_ban with $done called before this returns, which is what
 # keeps a galla usable without a event loop
@@ -6134,30 +6246,39 @@ sub _kur_call {
 #   $ips      :: a address or a array ref of them
 #   $ban_time :: the ban duration in seconds, or undef for the kur's default
 #   $kur      :: the kur to ban in, or undef for this galla's own
-#   $done     :: a code ref called with the error, or undef on success
+#   $done     :: a code ref called with what _kur_verdict returns, a hash ref
+#                of address to error for those not banished, empty on success
 #
 # returns:
 #   nothing, the outcome arriving through $done
 #
 # example:
-#   $self->_kur_ban( '192.0.2.7', 3600, undef, sub { my ($error) = @_; ... } );
+#   $self->_kur_ban( '192.0.2.7', 3600, undef, sub { my ($errors) = @_; ... } );
 sub _kur_ban {
 	my ( $self, $ips, $ban_time, $kur, $done ) = @_;
 
+	my $ip_list  = is_plain_arrayref($ips) ? $ips : [$ips];
+	my $answered = sub {
+		my ( $error, $answer ) = @_;
+		$done->( $self->_kur_verdict( $ip_list, 'ips', $error, $answer ) );
+		return;
+	};
+
 	if ( !defined( $self->{kur_client} ) ) {
-		eval { $self->_send_ban( $ips, $ban_time, $kur ); };
-		$done->( $@ ? $@ : undef );
+		my $answer;
+		eval { $answer = $self->_send_ban( $ips, $ban_time, $kur ); };
+		$answered->( $@ ? $@ : undef, $answer );
 		return;
 	}
 
 	$self->_kur_call(
 		'ban',
 		{
-			'ips' => is_plain_arrayref($ips) ? $ips : [$ips],
+			'ips' => $ip_list,
 			'kur' => $kur // $self->{name},
 			defined($ban_time) ? ( 'ban_time' => $ban_time ) : (),
 		},
-		$done
+		$answered
 	);
 
 	return;
@@ -6170,30 +6291,40 @@ sub _kur_ban {
 #   $networks :: a CIDR or a array ref of them
 #   $ban_time :: the ban duration in seconds, or undef for the kur's default
 #   $kur      :: the kur to ban in, or undef for this galla's own
-#   $done     :: a code ref called with the error, or undef on success
+#   $done     :: a code ref called with what _kur_verdict returns, a hash ref
+#                of CIDR to error for those not banished, and one of CIDR to
+#                reason for those a kur dropped
 #
 # returns:
 #   nothing, the outcome arriving through $done
 #
 # example:
-#   $self->_kur_cidr_ban( '192.0.2.0/24', 3600, undef, sub { my ($error) = @_; ... } );
+#   $self->_kur_cidr_ban( '192.0.2.0/24', 3600, undef, sub { my ( $errors, $dropped ) = @_; ... } );
 sub _kur_cidr_ban {
 	my ( $self, $networks, $ban_time, $kur, $done ) = @_;
 
+	my $network_list = is_plain_arrayref($networks) ? $networks : [$networks];
+	my $answered     = sub {
+		my ( $error, $answer ) = @_;
+		$done->( $self->_kur_verdict( $network_list, 'cidrs', $error, $answer ) );
+		return;
+	};
+
 	if ( !defined( $self->{kur_client} ) ) {
-		eval { $self->_send_cidr_ban( $networks, $ban_time, $kur ); };
-		$done->( $@ ? $@ : undef );
+		my $answer;
+		eval { $answer = $self->_send_cidr_ban( $networks, $ban_time, $kur ); };
+		$answered->( $@ ? $@ : undef, $answer );
 		return;
 	}
 
 	$self->_kur_call(
 		'cidr_ban',
 		{
-			'cidrs' => is_plain_arrayref($networks) ? $networks : [$networks],
+			'cidrs' => $network_list,
 			'kur'   => $kur // $self->{name},
 			defined($ban_time) ? ( 'ban_time' => $ban_time ) : (),
 		},
-		$done
+		$answered
 	);
 
 	return;
@@ -6211,10 +6342,11 @@ sub _kur_cidr_ban {
 #   $kur      :: the kur to ban in, or undef for this galla's own
 #
 # returns:
-#   nothing. dies when Ereshkigal can not be reached or refuses
+#   the result of the answer, as _kur_verdict reads it. dies when Ereshkigal
+#   can not be reached or refuses the request whole
 #
 # example:
-#   $self->_send_cidr_ban( [ '192.0.2.0/24', '2001:db8::/48' ], 3600 );
+#   my $answer = $self->_send_cidr_ban( [ '192.0.2.0/24', '2001:db8::/48' ], 3600 );
 sub _send_cidr_ban {
 	my ( $self, $network, $ban_time, $kur ) = @_;
 
@@ -6223,7 +6355,7 @@ sub _send_cidr_ban {
 		'timeout' => $self->{timeout},
 	);
 
-	$client->call_ok(
+	return $client->call_ok(
 		'cidr_ban',
 		{
 			'cidrs' => is_plain_arrayref($network) ? $network : [$network],
@@ -6231,8 +6363,6 @@ sub _send_cidr_ban {
 			defined($ban_time) ? ( 'ban_time' => $ban_time ) : (),
 		}
 	);
-
-	return;
 } ## end sub _send_cidr_ban
 
 # the actual ban request to the Ereshkigal manager, to this galla's kur by
@@ -6246,10 +6376,11 @@ sub _send_cidr_ban {
 #   $kur      :: the kur to ban in, or undef for this galla's own
 #
 # returns:
-#   nothing. dies when Ereshkigal can not be reached or refuses
+#   the result of the answer, as _kur_verdict reads it. dies when Ereshkigal
+#   can not be reached or refuses the request whole
 #
 # example:
-#   $self->_send_ban( '192.0.2.7', 86400, 'recidive' );
+#   my $answer = $self->_send_ban( '192.0.2.7', 86400, 'recidive' );
 sub _send_ban {
 	my ( $self, $ip, $ban_time, $kur ) = @_;
 
@@ -6258,7 +6389,7 @@ sub _send_ban {
 		'timeout' => $self->{timeout},
 	);
 
-	$client->call_ok(
+	return $client->call_ok(
 		'ban',
 		{
 			'ips' => is_plain_arrayref($ip) ? $ip : [$ip],
@@ -6266,8 +6397,6 @@ sub _send_ban {
 			defined($ban_time) ? ( 'ban_time' => $ban_time ) : (),
 		}
 	);
-
-	return;
 } ## end sub _send_ban
 
 # drains one pending ban queue, IP or CIDR... the pendings are grouped by
@@ -6275,7 +6404,8 @@ sub _send_ban {
 # Ereshkigal costs the sweep one timeout per group rather than one per
 # subject. a non-IP subject restored off an old tablet falls back through
 # _ban_ip, which resolves-or-drops it as always. a subject already in flight
-# is skipped. a failed group stays pending for the next sweep, logged once
+# is skipped. what of a group fails stays pending for the next sweep, logged
+# once, and the rest of it is delivered
 #
 # args:
 #   $pending :: the pending queue, subject to owed ban_time (undef for the
@@ -6316,27 +6446,28 @@ sub _drain_pending_group {
 			$self->{inflight_bans}{ $inflight_prefix . $subject } = 1;
 		}
 		my $answered = sub {
-			my ($error) = @_;
-			# a batch failure logs once for the whole group rather than
-			# per subject, then leaves them pending for the next sweep... the
+			my ( $errors, $dropped ) = @_;
+			# the failures of a batch log once for the whole group rather than
+			# per subject, and are left pending for the next sweep... the
 			# record was written when each was first determined, so a retry
 			# never re-emits EVE, it only re-attempts the send
-			if ( defined($error) ) {
+			if ( %{$errors} ) {
 				$self->_tick('ban_errors');
 				log_drek(
 					'err',
-					'retrying ' . scalar( @{$subjects} ) . ' pending ban(s) failed, will retry again... ' . $error,
+					'retrying '
+						. scalar( keys( %{$errors} ) )
+						. ' pending ban(s) failed, will retry again... '
+						. join( ', ', uniqstr( sort( values( %{$errors} ) ) ) ),
 					undef,
 					$ident
 				);
-				foreach my $subject ( @{$subjects} ) {
-					delete( $self->{inflight_bans}{ $inflight_prefix . $subject } );
-				}
-				return;
-			} ## end if ( defined($error) )
+			} ## end if ( %{$errors} )
 			foreach my $subject ( @{$subjects} ) {
-				if ($subnet) {
-					$self->_subnet_ban_delivered( $subject, $ban_time, undef );
+				if ( defined( $errors->{$subject} ) ) {
+					delete( $self->{inflight_bans}{ $inflight_prefix . $subject } );
+				} elsif ($subnet) {
+					$self->_subnet_ban_delivered( $subject, $ban_time, undef, $dropped->{$subject} );
 				} else {
 					$self->_ban_delivered( $subject, $ban_time, undef );
 				}
@@ -6424,7 +6555,8 @@ sub _recidive_check {
 	);
 
 	my $escalated = sub {
-		my ($error) = @_;
+		my ( $errors, $dropped ) = @_;
+		my $error = $errors->{$subject} // $dropped->{$subject};
 		if ( defined($error) ) {
 			$self->_tick('ban_errors');
 			log_drek( 'err', 'banishing recidivist ' . $subject . ' failed... ' . $error,

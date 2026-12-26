@@ -375,7 +375,8 @@ it could not answer. A galla's own report...
 
     - tracked_subnets :: How many subnets have live tallies.
 
-    - pending_bans :: IPs banished but not yet heard by Ereshkigal.
+    - pending_bans :: IPs banished but not yet taken by Ereshkigal, whether
+          it could not be reached or its kur refused.
 
     - pending_cidr_bans :: The subnet twin of pending_bans.
 
