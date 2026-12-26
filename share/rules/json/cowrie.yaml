@@ -6,8 +6,8 @@
 # Nothing has any business connecting to a honeypot, so the connect itself is
 # the offense, and one is the verdict... max_score 1, honored when the kur
 # allows per-rule thresholds (fail2ban's own jail leaves it at its default 5).
-# The source is branded honeypot, which the -condemned and -breach rules
-# elsewhere read, so the trap's catch is known across every watcher sharing
+# The source is branded honeypot, which raw/citrix-condemned and the -breach
+# rules read, so the trap's catch is known across every watcher sharing
 # the marks.
 #
 # The offender is the src_ip field of the cowrie.session.connect event. The

@@ -481,10 +481,10 @@ sub new {
 		#    - name :: The rule's name, type and all.
 		#    - rule :: The compiled rule object.
 		#    - watcher :: The watcher's name.
-		#    - gates :: Hash ref of the gates a found result has to clear, bound
-		#          for this watcher... result and offender, each a array ref of
-		#          the gates asked in that pass. Both empty for a rule with out
-		#          a gate.
+		#    - gates :: Hash ref of the rule's gates, bound for this watcher...
+		#          line and offense, each a array ref of the gates of that
+		#          phase, and early and last_always, as
+		#          App::Baphomet::Gate::bind_rule_gates returns it.
 		#    - eve_only :: 1 if the rule only observes on this watcher, 0 if not.
 		#    - max_score :: The score a subject has to reach to be banished.
 		#    - find_time :: The seconds its hits have to land within to count.
@@ -492,6 +492,8 @@ sub new {
 		#    - weight :: What one hit adds to the score.
 		#    - own_bucket :: True if the rule counts in a bucket of its own
 		#          and not the one the rest of the galla's rules share.
+		#    - weighs :: 1 if the rule's weigh gates may multiply the weight, which
+		#          is where its own weight would be honored, 0 if not.
 		#    - eve :: A hash of what every EVE event of the pair says of the rule.
 		my @bindings;
 		foreach my $rule_name (@rule_names) {
@@ -1032,7 +1034,8 @@ sub checkpoint {
 	$self->{tablet}->write( 'subnet', \@subnet_lines );
 
 	# distinct-cardinality sets... one JSON line per (rule, ip, distinct value)
-	# with the value's newest epoch, so a restart resumes a partial count
+	# with the value's newest epoch, the ip being what the set is keyed by and so
+	# the value of the by field for a rule that has one, so a restart resumes a partial count
 	my @distinct_lines;
 	foreach my $rule_name ( sort( keys( %{ $self->{distinct_counters} } ) ) ) {
 		foreach my $ip ( sort( keys( %{ $self->{distinct_counters}{$rule_name} } ) ) ) {
@@ -1346,12 +1349,12 @@ sub _decode_tablet_line {
 sub _load_counters {
 	my ( $self, $now ) = @_;
 
-	# counters... a weight column then the per-rule bucket name, both added
-	# later. a four-field row is the current ip,hit,weight,rule form; a
-	# three-field row is the older ip,hit,rule, its hit weighing 1; rows from
-	# before per-rule thresholds land in the shared bucket like they always
-	# did. a trailing empty rule field parses as a field of its own, so the
-	# two forms are told apart by the field count
+	# counters... a row has grown fields over time. six is the current
+	# ip,hit,weight,rule,by,account form; four is the older one with out the
+	# last two, and three the ip,hit,rule before that, its hit weighing 1; rows
+	# from before per-rule thresholds land in the shared bucket like they always
+	# did. a trailing empty field parses as a field of its own, so the forms
+	# are told apart by the field count
 	my $line_int = 0;
 	foreach my $line ( $self->{tablet}->read('counters') ) {
 		$line_int++;
@@ -1974,7 +1977,7 @@ sub _eve_emit {
 # those are keyed with a leading underscore precisely so they can be told from
 # the parser's own output and dropped here. Without the drop a message_json or
 # munger rule's events carried its internal cache, nested hash and all. The
-# parser field names hold no underscore, so nothing real is lost, and the copy
+# parser field names lead with no underscore, so nothing real is lost, and the copy
 # is paid per emitted event rather than per line.
 #
 # The json branch is left alone: those keys are the log's own, and a document
@@ -2087,10 +2090,10 @@ The socket is chmoded to 0600 given only the manager, running as the same
 user, talks to it.
 
 A sweeper runs every ten seconds, retrying bans Ereshkigal could not be
-reached for or refused, dropping match counts that have aged out of
-find_time, and re-expanding any globs in the log specs of the watchers...
-new matches get followed and vanished matches get dropped, while literal
-entries are never dropped.
+reached for or refused, dropping the match counts of whoever has had no hit
+in a day, or in the longest find_time where that is longer, and re-expanding
+any globs in the log specs of the watchers... new matches get followed and
+vanished matches get dropped, while literal entries are never dropped.
 
 The JSON commands handled are as below.
 
@@ -2205,8 +2208,9 @@ The result...
     - stopping :: Always 1.
 
 The kur client is shut first, so any ban still in flight answers with an
-error and falls back into the pending queues. A checkpoint is then written,
-the pending bans with it, and those are retried on the next start. The
+error and falls back into the pending queues. A checkpoint is written, and
+another as the galla ends, which has those in it, to be retried on the next
+start. The
 tails come down, the reply is sent, and the server shuts down a second later.
 Once the loop exits, start_server checkpoints again, catching anything
 answered into the pending queues while it wound down.
@@ -4089,13 +4093,14 @@ sub _poe_dns_answered {
 	return;
 }
 
-# opens one of the two MaxMind databases, if it is configured... the country
-# one the country gates are judged over, or the ASN one the asn gates are.
+# opens one of the three MaxMind databases, if it is configured... the country
+# one the country gates are judged over, the ASN one the asn gates are, or the
+# city one the travel gates are.
 # a missing database is not fatal, the gates fail closed.
 #
 # args:
-#   $kind :: which database, 'geoip' for the country one or 'geoip_asn' for
-#            the ASN one. the reader is kept under that key of the galla
+#   $kind :: which database, 'geoip' for the country one, 'geoip_asn' for
+#            the ASN one, or 'geoip_city' for the city one. the reader is kept under that key of the galla
 #            and a error string under that key with _error on the end, both
 #            undef when no path is set
 #   $path :: the path of the database file, or undef for none configured
@@ -5123,14 +5128,6 @@ sub _register_hit {
 		$weight *= $context->{weight_times};
 	}
 
-	# the threshold this hit is racing rides the context, so every event the
-	# match raises carries it beside the score... a score of 3 says nothing on
-	# its own, and the number it is measured against is the one thing a reader
-	# would otherwise have to go and dig out of the config, after resolving the
-	# watcher over the kur over the global and the per-rule table over all
-	# three
-	$context->{threshold} = $max_score;
-
 	# the score, by one of two counting schemes... each clears its own bucket
 	# on a crossing, then the crossing itself is shared below
 	my $score;
@@ -5222,6 +5219,14 @@ sub _register_hit {
 			delete( $bucket->{$ip} );
 		}
 	} ## end else [ if ( defined($distinct) ) ]
+
+	# the threshold this hit is racing rides the context, so every event the
+	# match raises carries it beside the score... a score of 3 says nothing on
+	# its own, and the number it is measured against is the one thing a reader
+	# would otherwise have to go and dig out of the config, after resolving the
+	# watcher over the kur over the global and the per-rule table over all
+	# three. set once there is a score, as one with out the other says nothing
+	$context->{threshold} = $max_score;
 
 	if ( $score >= $max_score ) {
 		# the crossing goes on the record, against the value that crossed and
@@ -6024,7 +6029,7 @@ sub _sighted {
 
 # banishes a whole CIDR to Kur when its subnet bucket crossed... the twin of
 # _ban_ip for the network case. queues the CIDR for the sweeper to retry if
-# the manager could not be reached. the banish event lists the CIDR as its ip,
+# the manager could not be reached. the banish event lists the CIDR as its banishing,
 # the last triggering line as its raw, and a bucket field naming the members
 # that fed it. no country lookup, a CIDR has no single one. the CIDR is chiseled
 # into the shared ledger under its own key, so a subnet banished too many times
@@ -7538,10 +7543,12 @@ sub _cmd_watching {
 	};
 } ## end sub _cmd_watching
 
-# the stop command... marks the galla stopping, shuts the kur client so
-# every in-flight ban errors back into the pending queues, checkpoints,
-# posts stop_tails, answers, and has the server shut down a second later.
-# the pending bans are on the tablet for the next start to retry
+# the stop command... marks the galla stopping, shuts the kur client,
+# checkpoints, posts stop_tails, answers, and has the server shut down a
+# second later. shutting the client errors every in-flight ban back into the
+# pending queues, but not till this has returned, so it is the checkpoint
+# start_server ends on that puts those on the tablet for the next start to
+# retry
 #
 # args:
 #   $ctx :: the JSONUnix request context, answered and closed here
@@ -7561,8 +7568,9 @@ sub _cmd_stop {
 	# keeps the sweeper from rescheduling so its session can end
 	$self->{stopping} = 1;
 
-	# drop the kur client... every in-flight ban is answered with an error,
-	# landing back in the pending queues for the final checkpoint to persist
+	# drop the kur client... every in-flight ban is answered with an error once
+	# this has returned, landing back in the pending queues for the checkpoint
+	# start_server ends on to persist
 	if ( defined( $self->{kur_client} ) ) {
 		$self->{kur_client}->shutdown;
 		$self->{kur_client} = undef;
@@ -7591,7 +7599,8 @@ are considered fatal.
 
 =head2 1, configLoadFailed
 
-Failed to read or parse the config file.
+Failed to read or parse the config file, or the C<digest_key> it names could
+not be read.
 
 =head2 2, noSuchKur
 
@@ -7614,7 +7623,9 @@ the current user.
 =head2 6, rulesLoadFailed
 
 Failed to load a rule referenced by a watcher... no such rule, unparsable,
-uncompilable, or its embedded tests failing.
+uncompilable, or its embedded tests failing. Or one that loaded can not be used
+by the watcher... its parser makes no lines for it, or the rule names a list,
+window, or munger set there is none of.
 
 =head2 7, tabletStoreError
 

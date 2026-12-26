@@ -16,7 +16,7 @@ baphomet status [B<--config>=<config>] [B<--all>] [<galla>]
 
 baphomet check_rules [B<--config>=<config>] [B<--rules-dir>=<dir>] [<rule> ...]
 
-baphomet test_line B<--rule>=<rule> [B<--parser>=<parser>]
+baphomet test_line B<--rule>=<rule>|B<--file>=<path> [B<--parser>=<parser>]
 [B<--config>=<config>] [B<--rules-dir>=<dir>] <line>
 
 =head1 DESCRIPTION
@@ -28,12 +28,12 @@ C<baphomet start> reads the config, by default
 C</usr/local/etc/baphomet/config.toml>, daemonizes, and spawns and
 supervises a galla process for each hash under C<kur> in the config, each
 of which follows the logs of its watchers. The other commands talk to the
-running manager over it's unix socket, by default
+running manager over its unix socket, by default
 C</var/run/baphomet/socket>, or in the case of check_rules and test_line
 just work on the rules directly.
 
 See L<App::Baphomet> for the config file format and
-C<baphomet help <command>> for the various commands.
+C<< baphomet help <command> >> for the various commands.
 
 =cut
 

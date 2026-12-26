@@ -70,7 +70,10 @@ base_dir = "/var/db/baphomet"   # host-local tablets on disk; redis is bus-only
   table with an optional `base_dir`, or a plain `true`). With it, Redis
   carries only the mark stream and a galla that loses the bus and is
   restarted while it is still gone resumes its whole state from disk.
-  Without it, the host-local tablets live in Redis too.
+  Without it, the host-local tablets live in Redis too, under keys of the
+  `prefix` and the kur name and with no host in them. So machines with a kur
+  of the same name need this set, or each writes over the counters, log
+  positions, and pending bans of the rest.
   - default :: unset
 - `cnx_timeout` :: Seconds a connect attempt waits, so a dead or firewalled
   server fails fast rather than hanging the galla.

@@ -129,7 +129,7 @@ tests:
         ssh_src_ip: "192.0.2.7"
 ```
 
-An appliance rule whose matcher is its munger carries an injection test
+An appliance rule over a login, its munger its matcher, wants an injection test
 with the offender's key typed into a client-chosen value, proving the
 offender stays the field the appliance wrote. See
 [injection tests](../rules.md#injection-tests-who-picks-the-offender).
@@ -139,7 +139,7 @@ offender stays the field the appliance wrote. See
 - `%syslog/ssh%`, `syslog/sshd-worked` :: The `sshd` decoder enriching failures, and a staged sequence from its completing line.
 - `syslog/sendmail-reject`, `syslog/sshd-ddos` :: Enrichment beside correlation, a deferred offense keeping its own line's decode.
 - most of `raw/fortinet-*`, `raw/sonicwall-*`, `raw/huawei-*` :: The decoder as the matcher, a `gate` or `condition` on the `key=value` ledger and `ban_var` on a decoded field.
-- `syslog/*_errors` :: Daemon error detections judged on decoded fields with no regexp.
+- `syslog/*_errors` :: Daemon error detections judged on decoded fields, all but `daemonlogger_errors` and `suricata_extract_submit_errors` with no regexp.
 - `syslog/pam-generic` :: The `pam` decoder naming the service and account a regexp steps over.
 
 ## See also

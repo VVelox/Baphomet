@@ -17,7 +17,7 @@
 # lazy wildcard took the FIRST srcip= it reached... so logging in as
 # `admin srcip=8.8.8.8` aimed the ban at 8.8.8.8. Quote-aware decomposition
 # cannot be steered that way: user= is one value, srcip= is another, and the
-# offender is the field FortiOS wrote. Proven by the last positive below.
+# offender is the field FortiOS wrote. Proven by the injection test below.
 rev: 2
 msg: "[FORTINET] admin login failed"
 severity: high

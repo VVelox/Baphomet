@@ -39,8 +39,9 @@ included. A selection name is a plain identifier, a letter or `_` and then
 letters, digits, and `_`, and none of the words the expression reads as its
 own: `and`, `or`, `not`, `of`, `them`, and `all`, in any case.
 
-The expression composes the selections with `and`, `or`, `not`, and
-parentheses, binding in that order, `not` the tightest. The quantifiers
+The expression composes the selections with `not`, `and`, `or`, and
+parentheses. `not` binds the tightest, then `and`, then `or`, so
+`a or b and c` is `a or (b and c)`. The quantifiers
 count selections that hold:
 
 - `all of them` :: Every selection.

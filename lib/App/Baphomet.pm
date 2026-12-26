@@ -776,8 +776,9 @@ sub _neti_permissions {
 		},
 	);
 
-	# the verdict for a command no rule and no baseline speaks to... deny
-	# unless the config says otherwise
+	# the verdict for whoever a rule of only denials does not name... deny
+	# unless the config says otherwise. no other can come to it, the baseline
+	# taking every command with out a rule
 	my $default = 'deny';
 	if ( defined($command_perms) && defined( $command_perms->{default} ) ) {
 		$default = $command_perms->{default};
@@ -1729,6 +1730,18 @@ sub _cmd_fanout {
 # wedged workers, and a refused socket fails at once, so the brief stall this
 # puts on the manager loop is nothing like what a hung galla could do, which is
 # why the galla comms alone are kept async
+#
+# args:
+#   none, the socket and the timeout being the config's
+#
+# returns:
+#   a authenticated POE::Component::Server::JSONUnix::BlockingClient. dies
+#   when the socket can not be connected to or the auth is refused, the
+#   message newline terminated for the last
+#
+# example:
+#   my $ereshkigal = $self->_ereshkigal_client;
+#   my $banned     = _ereshkigal_call( $ereshkigal, 'banned' );
 sub _ereshkigal_client {
 	my ($self) = @_;
 

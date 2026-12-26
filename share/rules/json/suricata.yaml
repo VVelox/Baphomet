@@ -42,7 +42,7 @@ tests:
       found: 0
       undefed: ["src_ip"]
     # too low a severity
-    - message: '{"timestamp":"2026-07-12T08:15:52.123456+0000","flow_id":123456791,"event_type":"alert","src_ip":"192.0.2.67","src_port":4445,"dest_ip":"203.0.113.5","dest_port":80,"proto":"TCP","alert":{"action":"allowed","gid":1,"signature_id":2100498,"rev":7,"signature":"GPL ATTACK_RESPONSE id check returned root","category":"Potentially Bad Traffic","severity":3}}'
+    - message: '{"timestamp":"2026-07-12T08:15:52.123456+0000","flow_id":123456791,"event_type":"alert","src_ip":"192.0.2.67","src_port":4445,"dest_ip":"203.0.113.5","dest_port":80,"proto":"TCP","alert":{"action":"allowed","gid":1,"signature_id":2100498,"rev":7,"signature":"GPL ATTACK_RESPONSE id check returned root","category":"Misc activity","severity":3}}'
       found: 0
       undefed: ["src_ip"]
     # a exempted noisy signature

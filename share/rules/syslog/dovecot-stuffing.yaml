@@ -11,11 +11,10 @@
 #
 # WHY REGEXPS AND NOT THE MUNGER. The dovecot munger is carried for enrichment,
 # but the account is captured by the patterns rather than read from
-# dovecot_user, because the munger decodes a username on only 2 of the 13 failure
-# shapes syslog/dovecot matches... not, notably, the `Disconnected (auth failed,
-# N attempts)` line that most IMAP brute force arrives as. Reading the field
-# would have quietly ignored the bulk of it. The patterns here reach 12 of 13,
-# the miss being a "tried to use disabled plaintext auth" abort that names no
+# dovecot_user, because the munger does not decode one on every failure
+# syslog/dovecot matches... not on pam's own lines, and not on some of the
+# auth-worker ones. Reading the field would quietly ignore those. The patterns
+# here miss only the "tried to use disabled plaintext auth" abort, which names no
 # account at all and so has nothing to count.
 #
 # The account comes from wherever dovecot put it: user=<> on a login abort,

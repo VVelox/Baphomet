@@ -543,7 +543,6 @@ t/manager-socket-live.t
 t/manager-stop-escalate.t
 t/manager-new.t
 t/manager-status.t
-t/manager-status.t
 t/manifest.t
 t/marks-vocabulary.t
 t/marks.t

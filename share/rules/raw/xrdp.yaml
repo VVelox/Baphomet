@@ -10,7 +10,8 @@
 # anything, a whole second "AUTHFAIL: user=x ip=<addr> time=N" included. What
 # it can not do is follow the real one, so the " ip=" taken is the one that
 # ends the line, before the time= sesman writes last. A v4 client through a
-# dual-stack listener is written "::ffff:192.0.2.151", which SRC unwraps.
+# dual-stack listener is written "::ffff:192.0.2.151", and the ::ffff: is
+# stepped over.
 #
 # The timestamp is optional so the regexp reads the syslog form verbatim too.
 rev: 1

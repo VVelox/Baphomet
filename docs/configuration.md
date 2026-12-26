@@ -149,7 +149,8 @@ Each setting's default, where it has one, is a nested `default` item.
 - `eve_log` :: Path of the EVE event log.
   - default :: `/var/log/baphomet/eve.json`
 - `eve_enable` :: Whether to write the EVE log. The path is set by default
-  but stays silent until this is on. See [eve](eve.md).
+  but stays silent until this is on, or until a detection rule is loaded,
+  which turns it on for that galla. See [eve](eve.md).
   - default :: `false`
 
 ### Lookups... DNS and GeoIP
@@ -223,15 +224,17 @@ Each setting's default, where it has one, is a nested `default` item.
 - `socket_mode` :: Perms for the manager socket, an octal string,
   processed via oct. Galla sockets are always 0600.
   - default :: `"0660"`
-- `enable_auth` :: Opens the Neti gate... the unix ownership auth
-  challenge on the manager socket. See [neti-gate](neti-gate.md).
+- `enable_auth` :: Opens the Neti gate... a caller of the manager socket has
+  to be who it is let in as, going by the kernel or an ownership challenge.
+  See [neti-gate](neti-gate.md).
   - default :: `false`
 - `authed_users` :: Users allowed past the Neti gate.
   - default :: `[]`
 - `authed_groups` :: Groups whose members are allowed past the Neti gate.
   - default :: `[]`
 - `auth_temp_dir` :: Dir for the auth challenge cookie files, handed to
-  the server module. Unset, that module chooses its own temp dir.
+  the server module. Unset, that module chooses its own temp dir. Not used
+  where the kernel says who is calling.
   - default :: unset
 - `[command_perms]` :: Per command authorization layered over
   `authed_users`/`authed_groups`. See [neti-gate](neti-gate.md).
@@ -247,8 +250,9 @@ Each setting's default, where it has one, is a nested `default` item.
   hash of arrays. Global, per kur, and per watcher, merged per name. See
   [below](#asn-lists).
   - default :: `{}`
-- `namtar_lists` :: Named lists of CIDR files a `namtar_list` gate checks
-  against, each a path or array of paths. A hash. Global, per kur, and per
+- `namtar_lists` :: Named lists a `namtar_list` gate checks against. Each is a
+  path or array of paths, of files of CIDRs, or a `{type, files, nocase}` table,
+  which may be of strings instead. A hash. Global, per kur, and per
   watcher, merged per name. Reloaded on mtime change. See
   [below](#namtar-lists).
   - default :: `{}`
@@ -522,6 +526,11 @@ list uses, and its table applies to every rule the group names. This is how a
 family is stood up in observe mode without fourteen stanzas:
 
 ```toml
+# what the foreign-auth rules hold as home, with out which they do not load.
+# they want geoip_db set as well, or they match nobody
+[country_codes]
+home = [ "US" ]
+
 [kur.mail.maillog]
 log = "/var/log/maillog"
 parser = "syslog"

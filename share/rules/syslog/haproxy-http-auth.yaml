@@ -2,8 +2,8 @@
 # Matches failed logins to HAProxy HTTP-authentication protected servers,
 # recognised by the 401 with a <NOSRV> backend. Based on the fail2ban
 # haproxy-http-auth filter, translated to Baphomet and simplified. Note
-# that even a successful login logs one such 401 first, so tune findtime
-# and maxretry accordingly.
+# that even a successful login logs one such 401 first, so tune find_time
+# and max_score accordingly.
 #
 # The haproxy munger reads the rest of the line the 401 is buried in... the
 # frontend and backend that saw it, the request, the client port, the

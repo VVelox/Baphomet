@@ -97,10 +97,10 @@ watcher whole. What ships:
 | `json/suricata-all` | a Suricata `eve.json` | every classtype rule |
 | `json/suricata-bad` | " | every classtype rule except `icmp-event`, `inappropriate-content`, `protocol-command-decode`, and `policy-violation` |
 | `json/suricata-attack` | " | the high-confidence hostile set... malware plus active intrusion attempts and successes |
-| `json/suricata-malware` | " | the critical "host is compromised" classtypes (C2, trojan, exploit kit, credential theft, coin mining) |
+| `json/suricata-malware` | " | the critical classtypes... a host compromised (C2, trojan, targeted activity, credential theft, coin mining) or on its way there (exploit kit, shellcode, social engineering) |
 | `json/suricata-recon` | " | scanning and probing... noisier, suits `eve_only` observe mode |
 | `syslog/mail` | a maillog | postfix, sendmail, dovecot, courier, cyrus, perdition, sieve, qmail, and the rest of the MTA/IMAP/POP auth rules |
-| `syslog/messages` | the broad catch-all syslog | the eighteen daemons with no log file of their own |
+| `syslog/messages` | the broad catch-all syslog | the twenty-four daemons with no log file of their own |
 | `syslog/ftp` | an FTP log | proftpd, pure-ftpd, vsftpd, wuftpd, gssftpd |
 | `syslog/voip` | a VoIP log | asterisk, freeswitch, murmur |
 | `syslog/ssh` | an auth log | the base `sshd` and `dropbear` |
@@ -112,14 +112,15 @@ watcher whole. What ships:
 
 `syslog/messages` holds the panels and monitors (webmin, phpMyAdmin,
 Froxlor, monit, nrpe, haproxy), the file and directory services (samba,
-rsyncd, slapd), openvpn, postgresql, screensharingd, suhosin, and the
+rsyncd, slapd), the logins and proxies (authelia, vaultwarden, proxmox, xrdp,
+dante), openvpn, postgresql, mysqld, screensharingd, suhosin, and the
 daemons that refuse or rate-limit (strongswan, unbound, freeradius's
 unknown clients, scanlogd, xinetd). Their facilities scatter them across
 `messages`/`daemon`/`syslog`, so give it to each broad log you have... a
 rule whose daemon is absent costs one string compare. It leaves out
 `pam-generic` and `drupal-auth`, whose `//.//` gate double-counts against
-the service rules, and `named-refused`, whose own header warns a refusal
-can be innocent.
+the service rules, `named-refused`, whose own header warns a refusal
+can be innocent, and the detection-only rules, which ban nobody.
 
 `syslog/ssh` leaves the `sshd-*` variants out, as each is a choice to make
 by hand. `sshd-ddos` and `sshd-extra` run beside `sshd`, adding pre-auth
@@ -253,7 +254,8 @@ and one rule.
    │  offenders are:
    │    ban_not_internal  drops a candidate that is one of your hosts
    │    usedns            drops, resolves, or keeps a hostname
-   │  └─▶ a veto, or no candidate survives. The rule did not fire.
+   │  └─▶ a veto. The rule did not fire. One left with no candidate
+   │      did, consuming the line and counting nobody.
    │
    ├──[ 3  COUNTING ]
    │  ├─ mark_only / track_only stop here, leaving the line unconsumed
@@ -288,7 +290,7 @@ and one rule.
    the next line
 ```
 
-**A veto is not a quiet pass.** A rule turned away anywhere in phase 2 or 3
+**A veto is not a quiet pass.** A rule turned away anywhere in phase 1 or 2
 did not fire. It counts nothing, writes no EVE event, and does not consume the
 line, so the line carries on to the rules listed after it. This is what lets a
 legitimate Googlebot cleared by `reverse_dns` go on to match a benign rule.
@@ -744,10 +746,10 @@ tests:
 **A rule of the risky shape is warned about.** When a pattern puts a lazy
 unbounded wildcard between its head and its offender token and nothing anchors
 the token, whichever candidate appears *first* is the one banned... so if the
-line lets a client write ahead of the real field, the client chooses. The loader
-spots that shape, and where the rule has no `tests.injection` to answer it
-says so, naming the pattern. Greedy is not asked about: it takes the *last*
-candidate, and a forgery can only be planted ahead of what the daemon writes, so
+line lets a client write ahead of the real field, the client chooses.
+`check_rules` spots that shape, and where the rule has no `tests.injection` to
+answer it says so, naming the pattern. Greedy is not asked about: it takes the
+*last* candidate, and a forgery can only be planted ahead of what the daemon writes, so
 the ordering is itself the defence.
 
 It is a **warning and not a failure**, and the rule loads regardless. The shape
@@ -768,8 +770,9 @@ exits zero on them.
 Four ways to answer the demand, all of them real fixes seen in the shipped set:
 
 - **Anchor past the token** :: require the tail the daemon itself appends, so a
-  forged copy can not satisfy it. `syslog/sshd` requires the `port`/`preauth`
-  run, `syslog/dovecot` the `, lip=` that always trails the address,
+  forged copy can not satisfy it. `syslog/sshd` lets the address of an
+  `Invalid user` be followed by a `port` and a `[preauth]` and nothing else,
+  `syslog/dovecot` wants the `, lip=` that trails it or the end of the line,
   `raw/citrix-breach` the `Nat_ip` NetScaler writes next.
 - **Go greedy** :: where the real field is written last, take the last
   candidate, as `syslog/courier-auth`, `raw/juniper-auth-bruteforce`, and
@@ -1292,14 +1295,15 @@ dies when a galla binds the rule to a watcher.
 - the offender before it is named :: A gate keyed by the offender with no
   `ban_var` above it, or on a detection rule, which has no offender. `mark`
   and `unmark` are the exception, loading on a detection rule and branding
-  nobody.
+  nobody, as is `ban_not_internal`, which does nothing there.
 - naming the offender twice :: A second `ban_var` or `detection_var`, or
   one of each.
 - a second of a single gate :: A type a rule can have only one of, named
   again.
-- what the watcher lacks :: A gate needing something of its watcher, such
-  as the GeoIP database for `country` or a named list or window, that the
-  watcher does not have.
+- what the watcher lacks :: A gate needing something of the config, such
+  as the `digest_key` for `digest` or a named list or window, that the
+  watcher does not have. A missing GeoIP database is not one. The galla
+  starts and says so, and the gates that read it hold for nobody.
 
 ### marks... cross-rule state, keyed by anything
 
@@ -1435,7 +1439,7 @@ wired into the same mesh:
 
 | brand | ttl | earned by |
 | --- | --- | --- |
-| `brute_force` | 21600 | every shipped rule of classtype `brute-force`... sshd and its variants, the mail/FTP/VoIP auth rules, the panel and database logins |
+| `brute_force` | 21600 | every shipped banning rule of classtype `brute-force`... sshd and its variants, the mail/FTP/VoIP auth rules, the panel, web, and database logins |
 | `recon` | 86400 | the scanning classes, classtypes `attempted-recon`, `network-scan`, and the successful-recon pair... scanlogd and portsentry through the fake Googlebot and the matching Suricata classes |
 | `exploit_attempt` | 86400 | the exploit classes, classtypes `web-application-attack`, `attempted-admin`, `attempted-user`, and `shellcode-detect`... the bot searches, shellshock, suhosin, mod_security, and the matching Suricata classes |
 | `honeypot` | 86400 | `raw/portsentry` and `json/cowrie`, a trap by nature... otherwise reserved for your own decoy rules |
@@ -1671,7 +1675,9 @@ scanned the line for the first `srcip=` took the one an attacker pasted into
 their own username... logging in as `admin srcip=8.8.8.8` aimed the ban at
 8.8.8.8. Quote-aware decomposition cannot be steered that way: `user=` is one
 value and `srcip=` is another, so the offender stays the field the appliance
-wrote. Each of those rules carries a positive test proving exactly that.
+wrote. `raw/fortinet-admin-auth`, `raw/sonicwall-auth-bruteforce`, and
+`raw/huawei-auth-bruteforce` each carry an [injection
+test](#injection-tests-who-picks-the-offender) proving exactly that.
 
 Because such a rule's matcher *is* its munger, losing the munger would not
 merely lose fields... it would veto every line and never fire. The
@@ -1708,11 +1714,11 @@ The axes underneath that table:
   http and http_error there is nothing to dig for... the parser already
   isolated the client, so their `ban_var` names the parsed `host` / `client`.
 - **Tokens.** The `%%%%TOKEN%%%%` shortcuts (`SRC`, `HOST`, `ADDR`, ...)
-  compile into address-matching named captures. They work in the
-  `message_regexp` of syslog and raw, and in the `match` entries of json.
-  http field matches and http_error `message_regexp` are plain Perl regexps,
-  not tokened (http_error still merges a winning regexp's named captures into
-  the data).
+  compile into address-matching named captures. They work in every regexp of
+  a syslog, raw, or json rule. On http and http_error the `match`, `ignore`,
+  `message_regexp`, and `ignore_regexp` are plain Perl regexps, not tokened
+  (http_error still merges a winning regexp's named captures into the data),
+  and only `extract` and the `re` and `of` of a `gate` take them.
 - **Correlation.** Offense-and-address-on-different-lines correlation is a
   syslog, raw, and json feature... `capture_regexp` and keyed
   `message_regexp` on syslog and raw, a `capture` gate and a `key` gate
@@ -1957,7 +1963,7 @@ for apache that is what follows the `[client ip]` and the optional
 `(13)Permission denied`, being the field `os_error`. For nginx the trailing
 `, client: ..., server: ...` pairs are peeled into fields first, so the regexps
 stay clean of them. These are plain Perl regexps... the `%%%%TOKEN%%%%`
-shortcuts are a syslog/raw feature, not used here, but named captures in a
+shortcuts do not work in them, but named captures in a
 winning regexp merge into `data`.
 
 ```yaml

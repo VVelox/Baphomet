@@ -38,8 +38,9 @@ or holds empty, names nothing.
 Wherever a `ban_var` would. A detection rule has no offender, so every
 gate in its list that judges a value has to name the var it checks. One
 keyed by the offender would never be asked, and the rule does not load
-with it. [`ban_not_internal`](ban_not_internal.md) is the exception... it
-loads, and does nothing on a detection rule.
+with it. [`ban_not_internal`](ban_not_internal.md), [`mark`](mark.md), and
+[`unmark`](unmark.md) are the exceptions... with no var of their own they
+load, and do nothing on a detection rule.
 
 ## When it does not hold
 

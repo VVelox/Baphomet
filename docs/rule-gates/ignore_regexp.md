@@ -49,7 +49,8 @@ costs least leading the list beside `daemons`, where a line it turns away
 has had nothing made for it and the rule index still reads the `daemons`.
 Written below a [`capture_regexp`](capture_regexp.md), the context is
 stored on a line the rule was told to ignore, and a deferred offense that
-line completes stands. Written below a [`message_regexp`](message_regexp.md),
+line completes is lost, taken off the wait and then turned away with the
+line. Written below a [`message_regexp`](message_regexp.md),
 it still turns the line away, but a keyed offense has already been parked
 by then. Above a [`stages`](stages.md) it keeps the line from feeding any
 sequence.

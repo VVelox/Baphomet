@@ -837,9 +837,8 @@ sub _compile_gate_code {
 
 Runs a compiled gate list over a data hash, the entries ANDed. Shared by
 each selection of the boolean form, by the json type's capture entries, by
-a tracked entry's C<where>, and by the keyword fan... a rule whose boolean
-is nothing but a plain gate list is walked by the rule itself and never
-reaches here. A entry that compiled to a code ref is run through it, the
+a tracked entry's C<where>, by the keyword fan, and by the C<gate> gate for a
+plain list. A entry that compiled to a code ref is run through it, the
 rest the general way, so a list of mixed shapes still pays only for what it
 is.
 

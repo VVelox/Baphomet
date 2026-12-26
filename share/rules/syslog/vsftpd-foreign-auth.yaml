@@ -15,7 +15,7 @@
 #
 # The mungers are syslog/vsftpd's, for the same reason... vsftpd names the
 # account on the LOGIN shape, pam on the pam_unix one.
-rev: 3
+rev: 4
 msg: "[VSFTPD] authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -36,7 +36,7 @@ rule_gates:
       # marker is taken and only vsftpd's own refusal reason may follow it
       - '^(?:\[pid \d+\] )?\[.*\] FAIL LOGIN: Client "(?:::ffff:)?%%%%SRC%%%%"(?:, "[^"]*")?\s*$'
       # and the pam failure syslog/vsftpd counts, verbatim
-      - '^\(?pam_unix(?:\(\S+\))?\)?:?\s+authentication failure; logname=\S* uid=\S* euid=\S* tty=(?:ftp)? ruser=(?:\S*|.*?) rhost=%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
+      - '^\(?pam_unix(?:\(\S+\))?\)?:?\s+authentication failure; logname=\S* uid=\S* euid=\S* tty=(?:ftp)? ruser=(?:\S*|.*?) rhost=(?:::ffff:)?%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
   - country:
       isnot:
         - "%%%country_codes{home}%%%"
@@ -101,7 +101,7 @@ tests:
         lists:
           home: [ US ]
       found: 0
-    # another daemon''s OK LOGIN is not vsftpd''s... the gate stops it
+    # another daemon's OK LOGIN is not vsftpd's... the gate stops it
     - message: 'Jul 12 08:25:49 mail01 proftpd[12345]: [pid 12345] [ftpuser] OK LOGIN: Client "::ffff:203.0.113.9"'
       geo:
         countries:

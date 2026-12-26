@@ -137,6 +137,11 @@ What a gate of the offense phase is handed. A hash of...
     - offenders :: Once named, array ref of the values a banning rule may
           banish. Empty for a detection rule.
 
+    - named :: 1 once a C<ban_var> or C<detection_var> has been asked, which
+          is what the galla counts as a match.
+
+    - detection :: 1 once a C<detection_var> has, so nobody is banished.
+
     - scope :: What the offense is of, the name of the watcher whose line
           made it. A gate that keeps state of its own keeps it by this.
 
@@ -224,6 +229,11 @@ fixtures of a rule's own tests.
 
     - namtar_files :: The loaded lists, a hash of slot key to a hash holding
           that slot's compiled C<set>.
+
+    - digest_key :: The key a C<digest> gate hashes under, or undef for none.
+
+    - banished_history :: How many bans of a address are remembered, which a
+          C<banished> gate may ask for no more than.
 
     - country_codes :: Hash of the named country code lists.
 

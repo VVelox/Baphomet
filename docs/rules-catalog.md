@@ -32,7 +32,7 @@ daemons its daemon gate names.
   - daemon gate :: `asterisk`
 - `syslog/linux-auditd-auth-failed` :: auditd remote authentication
   failures forwarded via audisp-syslog
-  (USER_LOGIN/USER_AUTH/USER_ERR/CRED_ACQ, `res=failed` with a network
+  (USER_LOGIN/USER_AUTH/USER_ERR/USER_ACCT/CRED_ACQ, `res=failed` with a network
   `addr`)... bans the source
   - daemon gate :: `audisp-syslog`, `audispd`, `audit`
 - `syslog/linux-auditd-anom-login-failures` :: auditd
@@ -70,7 +70,8 @@ daemons its daemon gate names.
   - daemon gate :: `audisp-syslog`, `audispd`, `audit`
 - `syslog/linux-auditd-audit-tamper` :: auditd recording its own
   subversion (`CONFIG_CHANGE op=remove_rule`, `audit_enabled=0`,
-  `DAEMON_ABORT`)... detection-only, counts by the responsible login uid
+  `DAEMON_ABORT`)... detection-only, counts by the responsible login uid,
+  or for `DAEMON_ABORT` by its `op`
   - daemon gate :: `audisp-syslog`, `audispd`, `audit`
 - `syslog/linux-auditd-abend` :: auditd `ANOM_ABEND` on a
   memory-corruption fault signal (SIGILL/ABRT/BUS/FPE/SEGV)...
@@ -101,12 +102,13 @@ daemons its daemon gate names.
 - `syslog/courier-smtp` :: Courier SMTP rejects
   - daemon gate :: `courieresmtpd`
 - `syslog/cyrus-imap` :: Cyrus IMAP/POP3 login failures
-  - daemon gate :: `imapd`/`pop3d`, optionally `cyrus/` prefixed
+  - daemon gate :: `imap`, `imapd`, `imaps`, and the `pop3` same,
+    optionally `cyrus/` prefixed
 - `syslog/dovecot` :: Dovecot auth failures
   - daemon gate :: `dovecot`, `dovecot-auth`, auth workers
 - `syslog/dovecot-foreign-login` :: a successful Dovecot login from
   outside `country_codes{home}`... detection-only, opt-in, needs geoip_db
-  - daemon gate :: `dovecot`
+  - daemon gate :: anything starting `dovecot`
 - `syslog/dovecot-stuffing` :: one source failing against many different
   mailboxes... credential stuffing on IMAP/POP3, counting
   [distinct](rules.md#distinct-counting-how-many-not-how-often) mailboxes
@@ -166,7 +168,8 @@ daemons its daemon gate names.
   - daemon gate :: `sendmail`, `sm-mta`, `sm-acceptingconnections`
 - `syslog/sieve` :: Sieve (timsieved) login failures
   - daemon gate :: `sieved`/`timsieved`
-- `syslog/solid-pop3d` :: Solid POP3 auth failures
+- `syslog/solid-pop3d` :: Solid POP3 auth failures (needs it built with
+  `--enable-logextend`, or the address is not logged)
   - daemon gate :: `solid-pop3d`
 - `syslog/sshd` :: OpenSSH auth failures
   - daemon gate :: `sshd`, `sshd-session`
@@ -239,7 +242,7 @@ daemons its daemon gate names.
   - daemon gate :: `wu-ftpd`
 - `syslog/haproxy-http-auth` :: haproxy 401s
   - daemon gate :: `haproxy`
-- `syslog/nagios` :: NRPE bad command / access denied
+- `syslog/nagios` :: NRPE turning away a host it does not allow
   - daemon gate :: `nrpe`
 - `syslog/scanlogd` :: port scans detected
   - daemon gate :: `scanlogd`
@@ -423,7 +426,8 @@ after it in a Host header or referrer, so such a line bans nobody.
 - `http_error/apache-overflows` :: overlong or malformed request lines
 - `http_error/apache-shellshock` :: shellshock attempts
 - `http_error/nginx-http-auth` :: nginx basic auth failures
-- `http_error/nginx-limit-req` :: ngx_http_limit_req rejections
+- `http_error/nginx-limit-req` :: requests refused or delayed by
+  ngx_http_limit_req, and ones refused by ngx_http_limit_conn
 - `http_error/nginx-forbidden` :: requests refused by an nginx access rule
   (`deny`)
 - `http_error/nginx-botsearch` :: missing-path probes, per the error log
@@ -512,9 +516,9 @@ The benign and informational classes (`not-suspicious`, `unknown`,
 `tcp-connection`, `icmp-event`, `misc-activity`) are shipped for
 completeness but are rarely ones you want to banish on.
 
-Every Suricata rule lists both `src_ip` and `dest_ip` as ban_vars and sets
-`ban_not_internal`, so the offender is picked as whichever end of the flow
-is not one of your own hosts... an inbound attack bans the external src, a
+Every Suricata rule but `suricata-breadth`, which counts by `src_ip` alone,
+lists both `src_ip` and `dest_ip` as ban_vars. All set `ban_not_internal`, so
+the offender is picked as whichever end of the flow is not one of your own hosts... an inbound attack bans the external src, a
 C2 callout from an inside host bans the external dest. Set the `internal`
 config field to your networks; it defaults to the ignore IPs. See
 [`ban_not_internal`](rule-gates/ban_not_internal.md).
@@ -618,7 +622,7 @@ source. The address logged is the victim's, so these report and never ban.
 `baphomet check_rules` lists every shipped rule with its test results.
 
 Some syslog rules need the daemon itself set to log through syslog, or
-to log more than it does by default. Each says so on its daemon gate line
+to log more than it does by default. Each says so in its entry
 under [syslog rules](#syslog-rules).
 
 Two rules are built on [staged sequences](rule-gates/stages.md):

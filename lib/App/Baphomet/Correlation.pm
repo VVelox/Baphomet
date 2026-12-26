@@ -11,7 +11,7 @@ use App::Baphomet::Marks qw( bound_expiring_store );
 our @EXPORT_OK = qw(
 	correlation_key_components
 	correlation_key context_put context_get pending_park pending_complete
-	fold_completions correlation_prune correlation_restore
+	correlation_prune correlation_restore
 );
 
 =head1 NAME
@@ -366,35 +366,6 @@ sub pending_complete {
 
 	return @completions;
 } ## end sub pending_complete
-
-=head2 fold_completions
-
-Folds a line's own offense and the completions its capture lines brought
-into the one found a check returns... the offense leads, else the first
-completion does, and the rest ride in its C<more>.
-
-    - found :: The line's own found hash, or undef when it was not one.
-
-    - completions :: Array ref of completion found hashes, left untouched.
-
-Returns the leading found hash, with a C<more> array ref of the others when
-there are any, or undef when there was neither.
-
-    return fold_completions( $found, \@completions );
-
-=cut
-
-sub fold_completions {
-	my ( $found, $completions ) = @_;
-
-	my @rest    = @{$completions};
-	my $primary = $found // shift(@rest);
-	if ( defined($primary) && @rest ) {
-		$primary->{more} = \@rest;
-	}
-
-	return $primary;
-} ## end sub fold_completions
 
 =head2 correlation_prune
 

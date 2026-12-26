@@ -1,9 +1,9 @@
 ---
 # Matches bots probing for admin panels and login pages that are not
-# there. Adapted from the path vocabulary of fail2ban's botsearch-common
-# (fail2ban's own botsearch filters read the apache/nginx error logs,
-# which Baphomet does not parse yet)... here it is the access log form,
-# gated on the request having failed.
+# there. Adapted from the path vocabulary of fail2ban's botsearch-common...
+# here it is the access log form, gated on the request having failed.
+# http_error/apache-botsearch and http_error/nginx-botsearch read the error
+# logs for the same.
 rev: 3
 msg: "[BOTSEARCH] probe for admin panel / login page"
 severity: medium

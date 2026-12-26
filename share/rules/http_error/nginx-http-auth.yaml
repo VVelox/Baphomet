@@ -6,10 +6,10 @@
 #
 # auth_pam's refusal is matched too, written with or without the "PAM: "
 # its module name puts ahead of it.
-rev: 3
+rev: 4
 msg: "[NGINX] basic auth failure"
 severity: high
-classtype: unsuccessful-user
+classtype: brute-force
 test_parser: nginx_error
 rule_gates:
   - level:
@@ -18,10 +18,15 @@ rule_gates:
       - '^user "(?:[^"]+|.*?)":? (?:password mismatch|was not found in "[^"]*")'
       - '^(?:PAM: )?user ''(?:[^'']+|.*?)'' - not authenticated: Authentication failure$'
   - ban_var: [ client ]
+  - mark:
+      name: brute_force
+      ttl: 21600
 tests:
   positive:
     - message: '2012/04/09 11:53:29 [error] 2865#0: *66647 user "xyz" was not found in "/var/www/.htpasswd", client: 192.0.43.10, server: www.myhost.com, request: "GET / HTTP/1.1", host: "www.myhost.com"'
       found: 1
+      marks_expected:
+        - { name: brute_force, key: "192.0.43.10" }
       data:
         client: "192.0.43.10"
         server: "www.myhost.com"

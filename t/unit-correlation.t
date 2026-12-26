@@ -10,7 +10,7 @@ use Test::More;
 
 use App::Baphomet::Correlation qw(
 	correlation_key context_put context_get pending_park pending_complete
-	fold_completions correlation_prune correlation_restore
+	correlation_prune correlation_restore
 );
 
 my $now = 1_000_000_000;
@@ -169,31 +169,6 @@ my @flood = pending_complete( \%parked, 'maillog', 'flood', {}, $now );
 is( scalar(@flood),      100, 'no more than 100 wait under one key' );
 is( $flood[0]{data}{N},  6,   'the oldest being what was dropped' );
 is( $flood[-1]{data}{N}, 105, 'and the newest what was kept' );
-
-#
-# fold_completions
-#
-
-my $own    = { 'data' => { 'SRC' => '192.0.2.7' },    'regexp' => 0 };
-my $first  = { 'data' => { 'SRC' => '198.51.100.4' }, 'regexp' => 1 };
-my $second = { 'data' => { 'SRC' => '203.0.113.9' },  'regexp' => 1 };
-
-is( fold_completions( undef, [] ), undef, 'no offense and no completions folds to nothing' );
-
-my $alone = fold_completions( $own, [] );
-is( $alone, $own, 'a offense with no completions is returned as it is' );
-ok( !exists( $alone->{more} ), 'with no more' );
-
-my @completions = ( $first, $second );
-my $led         = fold_completions( undef, \@completions );
-is( $led, $first, 'with no offense the first completion leads' );
-is_deeply( $led->{more}, [$second], 'and the rest ride in its more' );
-is( scalar(@completions), 2, 'the passed completions are left untouched' );
-
-delete( $first->{more} );
-my $both = fold_completions( $own, [ $first, $second ] );
-is( $both, $own, 'a offense leads its completions' );
-is_deeply( $both->{more}, [ $first, $second ], 'which all ride in its more' );
 
 #
 # correlation_prune... the sweeper's half

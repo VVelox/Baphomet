@@ -6,7 +6,7 @@ digraph from_a_line_to_a_ban {
 	line [label = "a new line on a watched log"];
 	parse [label = "the watcher's parser\nsplits it into a record"];
 	skip [label = "counted and skipped"];
-	field [label = "the watcher's indexed field is read off\nthe record... the daemon for syslog, the\nmost selective gate field for the rest,\nor nothing when the rules pin nothing"];
+	field [label = "the watcher's indexed field is read off\nthe record... the daemon for syslog, the\nmost selective gate field for json, and\nnothing for the other types or when the\nrules pin nothing"];
 	lookup [label = "the value of that field is then looked up in\nthe watcher's rule index, which maps each value\nto the rules that could match a record carrying it"];
 	cands [label = "the candidate list, config order kept...\nthe rules whose gate takes the value, the\nrules pinning nothing on the field, and the\nrules the index can not hold to a gate...\na capture, ignore, key, or track, or no\nplain equality left to key on"];
 	next [label = "a candidate\nleft?", shape = diamond];

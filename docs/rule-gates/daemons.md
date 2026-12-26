@@ -86,7 +86,7 @@ tests:
 
 Every syslog rule leads with one.
 
-- `%syslog/ssh%` :: `sshd` and `sshd-session`, plain names.
+- `%syslog/ssh%` :: `sshd` and `sshd-session` in one rule, `dropbear` in the other, plain names.
 - `syslog/sendmail-reject` :: The three names sendmail logs under.
 - `syslog/postfix` :: One regexp over every `postfix/<service>`, multi-instance names included.
 - `syslog/dovecot` :: Two plain names and two regexps, `dovecot` and its auth workers.

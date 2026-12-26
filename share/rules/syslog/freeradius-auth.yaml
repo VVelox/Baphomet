@@ -12,7 +12,7 @@
 # identities is under attack. The offender, if you need one, is in the
 # authenticator's own log or in the switch's.
 #
-# raw/freeradius-unknown-client beside this one is the bannable half: a host
+# syslog/freeradius-unknown-client beside this one is the bannable half: a host
 # speaking RADIUS at you that is in no clients.conf at all does name its address.
 #
 # Nothing is scanned for. The `freeradius` munger decomposes the line and the

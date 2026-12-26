@@ -30,7 +30,7 @@ rule_gates:
   # The event is named by msg=, read here off the decomposed value. An admin
   # login failure logs the attempted account in usr=, and that name is whatever
   # the client typed... which is why this no longer scans the line for src=. See
-  # the last positive test.
+  # the injection test.
   - gate:
       - field: sw_msg
         op: re

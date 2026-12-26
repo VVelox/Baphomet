@@ -124,7 +124,7 @@ does is count toward a ban.
 
 ## Shipped rules using it
 
-- `%syslog/ssh%`, `%syslog/ftp%`, the auth rules of `%syslog/mail%` :: Brand `brute_force`, as every shipped rule of classtype `brute-force` does.
+- `%syslog/ssh%`, `%syslog/ftp%`, the auth rules of `%syslog/mail%` :: Brand `brute_force`, as every shipped banning rule of classtype `brute-force` does.
 - `syslog/scanlogd`, `syslog/named-refused` :: Brand `recon`, as the scanning classtypes do.
 - `syslog/suhosin` :: Brands `exploit_attempt`, as the exploit classtypes do.
 - `raw/portsentry`, `json/cowrie` :: Brand `honeypot`.

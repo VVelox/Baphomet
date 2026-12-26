@@ -10,8 +10,8 @@
 # The address is held to the place pvedaemon writes it, straight after
 # "authentication failure; ", and the account the client typed comes after
 # it... an account of "x rhost=<addr>" can not stand in for the real one. A v4
-# client through a dual-stack listener is written "::ffff:192.0.2.123", which
-# SRC unwraps.
+# client through a dual-stack listener is written "::ffff:192.0.2.123", and
+# the ::ffff: is stepped over.
 rev: 1
 msg: "[PROXMOX] web interface login failure"
 severity: high

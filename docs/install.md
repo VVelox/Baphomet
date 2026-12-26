@@ -53,7 +53,7 @@ Two more are wanted only by the test suite...
 
 | CPAN module                     | FreeBSD pkg | Debian pkg               |
 |---------------------------------|-------------|--------------------------|
-| Net::EmptyPort (from Test::TCP) | (cpanm)     | libtest-tcp-perl         |
+| Net::EmptyPort (from Test::TCP) | p5-Test-TCP | libtest-tcp-perl         |
 | Test::RedisServer               | (cpanm)     | libtest-redisserver-perl |
 
 Package names are current as of writing. Anything marked `(cpanm)`, or
@@ -122,7 +122,6 @@ systemctl enable --now baphomet
 ```
 
 On systems where `/var/run` is a tmpfs, `/var/run/baphomet` is created
-automatically at startup... but if you point `run_base_dir` somewhere
-deeper, make sure the parents exist at boot (a `RuntimeDirectory=` line
-or a tmpfiles.d entry does it on systemd). Unix socket paths are limited
+automatically at startup, as is any other `run_base_dir`, missing parents and
+all. Unix socket paths are limited
 to roughly 104 characters on the BSDs, so keep `run_base_dir` short.

@@ -28,8 +28,8 @@
 #    letting it act. openvpn especially: a VPN reached from abroad is usually
 #    the entire reason the VPN exists.
 #
-# The three %syslog/...-foreign-login% rules are the gentler policy for the
-# same ground: they sight a foreign SUCCESS and banish nobody. Run one family
+# syslog/dovecot-foreign-login, syslog/sshd-foreign-login, and
+# syslog/postfix-sasl-foreign are the gentler policy for the same ground: they sight a foreign SUCCESS and banish nobody. Run one family
 # or the other per service, not both... whichever is listed first consumes the
 # successes and the other never sees them.
 #

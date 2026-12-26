@@ -9,7 +9,7 @@
 # client failing the posture check is still a credentialed knock at
 # the door. The Host Checker match is tightened over the source's bare
 # "Host Checker policy" content to failures only, sparing the passed
-# lines the source would of counted. The dominant brute-force
+# lines the source would have counted. The dominant brute-force
 # classtype is carried (the bypass and policy rules were
 # unsuccessful-user), and the brand kept for the standard-vocabulary
 # readers.

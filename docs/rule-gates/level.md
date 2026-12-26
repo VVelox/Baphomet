@@ -78,10 +78,12 @@ tests:
 
 ## Shipped rules using it
 
-Every shipped http_error rule but `http_error/zoneminder` has one.
+Every shipped http_error rule but `http_error/zoneminder` and
+`http_error/apache-nohome` has one, what those two match being logged at more
+levels than are worth naming.
 
 - `%http_error/nginx%` :: `error`, and `nginx-limit-req` takes `warn`, `notice`, and `info` too, as nginx logs those where it is told to.
-- `%http_error/apache%` :: `error`, the level apache logs auth failures and refusals at.
+- `%http_error/apache%` :: `error`, the level apache logs auth failures and refusals at. `apache-botsearch` and `apache-noscript` take `info` too, where 2.4 logs a missing file.
 
 ## See also
 

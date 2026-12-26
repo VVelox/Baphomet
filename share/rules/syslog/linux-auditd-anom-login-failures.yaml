@@ -3,16 +3,18 @@
 # audit subsystem's own verdict that an account has crossed its failed-login
 # threshold (pam_faillock and friends raise it). When the record names a
 # remote addr, this bans that source outright: the kernel has already done
-# the counting, so one such record is the alarm, not a tally to accumulate.
+# the counting, so one such record is the alarm, not a tally to accumulate...
+# max_score 1, honored when the kur allows per-rule thresholds.
 # A record with no address (addr=?) is a local lockout and is left alone. The
 # auditd munger enriches the hit with the decoded audit_* fields. See
 # docs/rules and docs/eve.
-rev: 2
+rev: 3
 msg: "[AUDITD] login-failure anomaly... account threshold crossed"
 severity: critical
 classtype: brute-force
 src_ip_var: SRC
 user_var: audit_msg_acct
+max_score: 1
 rule_gates:
   - daemons:
       - //^audisp(?:-syslog|d)?$//

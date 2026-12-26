@@ -101,9 +101,9 @@ after any `decode`. No value scores more entropy than the log2 of its
 length, so twenty bytes of anything are 4.3 at the most, and a mark on a
 short field has to sit lower.
 
-`of` takes the [tokens](message_regexp.md) and folds under
-`nocase`. Three `../` in one path, or two SQL words in one query, is
-another thing from one:
+`of` takes the [tokens](message_regexp.md). `nocase` does not go with it, a
+numeric op refusing it, so folding case is a `(?i)` of its own. Three `../` in
+one path, or two SQL words in one query, is another thing from one:
 `{ field: query, measure: count, of: '(?i)\b(?:union|select)\b', op: ge, value: 2 }`.
 
 Baphomet matches case-sensitively, so `nocase` is what gives Sigma's

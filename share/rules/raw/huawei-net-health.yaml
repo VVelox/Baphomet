@@ -83,7 +83,7 @@ tests:
   negative:
     - message: 'Jul 12 08:25:49 sw01 %%01DHCPC/4/DHCPC_LOG_RELEASE(l): The interface Vlanif100 released its ip address 192.168.1.50.'
       found: 0
-      undefed: ["ADDR", "IFACE"]
+      undefed: ["hw_offender_ip", "hw_iface"]
     - message: 'Jul 12 08:25:50 sw01 %%01ARP/4/ARP_LEARN(l): Learned an ARP entry. (IpAddress=192.168.1.20, InterfaceName=GigabitEthernet0/0/2)'
       found: 0
-      undefed: ["ADDR", "IFACE"]
+      undefed: ["hw_offender_ip", "hw_iface"]

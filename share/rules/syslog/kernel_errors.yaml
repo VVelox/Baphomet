@@ -18,7 +18,7 @@
 #
 # Detection-only. There is no address on the line and nothing to banish; what
 # it wants is a person looking at a core file.
-rev: 1
+rev: 2
 msg: "[KERNEL] process died on a fault signal"
 severity: medium
 classtype: program-error
@@ -41,9 +41,6 @@ rule_gates:
         value: '^(?:4|5|6|7|8|10|11)$'
   - detection_var:
       - kernel_comm
-  - mark:
-      name: exploit_attempt
-      ttl: 21600
 tests:
   positive:
     - message: "Aug 13 00:01:52 web01 kernel: pid 27187 (php-fpm), jid 2, uid 1042: exited on signal 11 (no core dump - denied by kern.coredump)"

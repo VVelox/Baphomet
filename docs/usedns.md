@@ -38,7 +38,9 @@ of a hostname offender... a `ban_var` value that is not an IP... is the
   same client... one attacker, one count, however the daemon spelled
   them. Resolution happens at match volume, so the cache and
   `usedns_timeout` are what stand between a hostile log and your
-  resolver.
+  resolver. Nothing waits on an answer, so a name not in the cache is asked
+  about and counts nobody for that line, the answer being there for the next.
+  It is kept for 60 seconds, so a name seen less often than that never counts.
 - **`resolve_ban`** :: the offense counts under the name itself, and
   resolution happens once, at the moment the threshold trips. The
   cheapest and quietest mode... one lookup per would-be ban, and the
@@ -62,8 +64,10 @@ The fences:
 - A name resolving to more than `usedns_max_addrs` addresses is refused
   whole rather than trimmed... a wide answer is a CDN or a deliberate
   spray, and the failure mode is always no ban, never a wrong one.
-- Unresolvable names, timeouts, and refusals likewise banish nobody,
-  logged and ticked (`dns_failures`, and `hostname_dropped` under `no`).
+- Unresolvable names, timeouts, and refusals likewise banish nobody, each
+  ticking `dns_failures`, and a name dropped under `no` `hostname_dropped`. A
+  refusal is logged, as is any failure under `resolve_ban`. Under
+  `resolve_seen` a name that does not resolve is only ticked.
 - A value with a blank or a control character in it is no hostname, and is
   dropped whatever the mode, counted in `hostname_dropped`.
 - A hostname is never queued for a ban retry... what a name means changes

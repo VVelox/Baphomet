@@ -32,7 +32,7 @@ our $VERSION = '0.0.1';
           per: SRC
           stages:
             - message_regexp: [ '^Connection from %%%%SRC%%%%' ]
-            - message_regexp: [ '^Bad protocol version identification' ]
+            - message_regexp: [ '^Bad protocol version identification .* from %%%%SRC%%%%' ]
               count: 3
               within: 60
       - ban_var: [ SRC ]

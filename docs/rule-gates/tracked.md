@@ -80,9 +80,10 @@ is not there under a `where` vetoes, failing closed as `country` and
 
 A line with no tracked store is read as having no records. A veto refuses
 the offense and does not turn the line away, so a `track` below still
-harvests the line. An offense a earlier line left waiting, through
-[correlation](../rules.md#correlation-offense-and-address-on-different-lines),
-was judged already, so the gate does not veto it and only lifts into it.
+harvests the line. An offense an earlier line left waiting for the
+[`capture`](capture.md) of a json rule was judged already, so the gate does not
+veto it and only lifts into it. One left waiting for a
+[`capture_regexp`](capture_regexp.md) was not, and is judged as any other.
 
 ## What it leaves behind
 

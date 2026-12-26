@@ -6,7 +6,7 @@
 # detections, the flooding-machine blacklistings (whose offender rides
 # inside the msg text, not the src= field), and the FIN/RST Flood
 # Blacklist-on events. Dropped from the source: the SYN flood rule's
-# pcre excluding RFC 1918 sources... that is the internal/ignore_ips
+# pcre excluding RFC 1918 sources... that is the ignore_ips
 # config's job here, not a regexp's... and the suppress thresholds,
 # which are the kur's counters. The removed-from-blacklist and
 # flood-ceased notices are the storm passing, not the storm... they

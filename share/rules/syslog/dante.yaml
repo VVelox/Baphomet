@@ -9,7 +9,8 @@
 # Dante joins an address and its port with a dot. The client's comes first,
 # straight after "tcp/accept ]: ", ahead of the account it sent, so a name of
 # the client's choosing can not stand in for it. A v4 client through a
-# dual-stack socket is written "::ffff:192.0.2.4", which SRC unwraps.
+# dual-stack socket is written "::ffff:192.0.2.4", and the ::ffff: is
+# stepped over.
 rev: 1
 msg: "[DANTE] SOCKS login failure"
 severity: high

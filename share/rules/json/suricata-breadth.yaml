@@ -70,7 +70,7 @@ tests:
           found_after: 1
         - message: '{"timestamp":"2026-07-12T08:15:51.000000+0000","event_type":"flow","src_ip":"203.0.113.66","dest_ip":"192.0.2.10","proto":"TCP"}'
           found_after: 1
-        - message: '{"timestamp":"2026-07-12T08:15:52.000000+0000","event_type":"alert","src_ip":"203.0.113.66","dest_ip":"192.0.2.10","proto":"TCP","alert":{"signature_id":2010935,"signature":"TEST shellcode","category":"Shellcode Detected","severity":1}}'
+        - message: '{"timestamp":"2026-07-12T08:15:52.000000+0000","event_type":"alert","src_ip":"203.0.113.66","dest_ip":"192.0.2.10","proto":"TCP","alert":{"signature_id":2010935,"signature":"TEST shellcode","category":"Executable code was detected","severity":1}}'
           found_after: 2
         - message: '{"timestamp":"2026-07-12T08:15:53.000000+0000","event_type":"http","src_ip":"203.0.113.66","dest_ip":"192.0.2.10","http":{"hostname":"example.com","url":"/"}}'
           found_after: 2

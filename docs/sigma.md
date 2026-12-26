@@ -46,7 +46,9 @@ predicate layer (see [rules](rules.md)):
 - The transforms `base64`, `base64offset`, `utf16le`/`utf16be`/`wide`,
   `windash`, and `url` are a `decode:` chain, run left to right before the
   compare... `decode: [ base64, utf16le ]` with `op: contains` is the
-  PowerShell `-enc` shape.
+  PowerShell `-enc` shape. `windash` folds the Unicode dashes to `-` and
+  leaves a `/` be, so a flag that may be written either way wants both as
+  values.
 - `all` (every value must match), `negate` (invert, holding on an absent
   field, Sigma's field-absent semantics), `nocase` (case-fold the compare),
   `fieldref` (compare to another field), and `exists` (field presence) round
@@ -55,7 +57,7 @@ predicate layer (see [rules](rules.md)):
   placeholder becomes a literal `values` list, or, for a config-managed set, a
   `namtar_list` gate.
 
-So nothing in a Sigma rule's detection block goes untranslated.
+So every modifier in the table above has somewhere to go.
 
 ## Porting a rule
 

@@ -42,8 +42,10 @@ It vetoes only when the key resolves and a live record is under it. A line
 with no value for the key holds, being part of no transaction, and so does
 a line with no tracked store, which is read as having no records. A
 expired record is no record. A veto refuses the offense and does not turn
-the line away, so a `track` below still harvests the line. An offense a
-earlier line left waiting is let by, having been judged already.
+the line away, so a `track` below still harvests the line. An offense
+an earlier line left waiting for the [`capture`](capture.md) of a json rule is
+let by, having been judged already. One left waiting for a
+[`capture_regexp`](capture_regexp.md) was not, and is judged as any other.
 
 ## Refused at load
 

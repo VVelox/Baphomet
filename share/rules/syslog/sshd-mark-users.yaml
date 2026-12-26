@@ -3,7 +3,7 @@
 # username and storing the source address that hit it. Sets nothing loose
 # on its own... mark_only means it only brands and never counts toward a
 # ban, and does not consume the line, so matching falls through to the
-# spray rule and the plain sshd rule after it. Pair it with
+# plain sshd rule after it. Pair it with
 # syslog/sshd-spray, which reads these marks. List sshd-spray BEFORE this
 # in the watcher so the gate sees the source that established the account,
 # not the one this line would re-brand it with.

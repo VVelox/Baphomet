@@ -71,14 +71,15 @@ semantics are untouched.
 Which field depends on what the rules have to offer. For a `syslog` watcher
 it is the daemon: every syslog rule has a `daemons` gate, and leading the
 rule's list it is the first thing the rule does, before it looks at or
-remembers anything. For the types with no daemon it is whichever field the
+remembers anything. For a `json` watcher it is whichever field the
 rules pin most *selectively* through a plain equality in their `gate`. On a
 `%json/suricata-all%` watcher that is `alert.category`, not `event_type`:
 nearly every rule pins both, but `event_type` takes the one value `alert`
 across the whole set where `alert.category` takes one per rule, so keying
 on it hands a line one or two rules instead of forty-four... two, because
 a rule pinning nothing on the chosen field constrains it not at all and
-rides along with every value.
+rides along with every value. The other types have nothing to index on, so an
+`http`, `http_error`, or `raw` watcher offers every line to every rule.
 
 A rule is only indexed on a gate it can not fire around, and only a plain
 string equality can be indexed at all. A json rule carrying a `capture`, an
@@ -205,7 +206,7 @@ Takes no args. The result...
 
 - `pid` :: the manager's PID
 - `uptime` :: seconds since it started
-- `config` :: the loaded config
+- `config` :: the path of the loaded config
 - `gallas` :: keyed by galla name... each with `running` (0 or 1), `pid` (null when down), `restarts` (times respawned), and `enabled` (0 or 1)
 
 ### status_all
@@ -349,7 +350,8 @@ Tablet by tablet, what the rows hold...
   deposit, so a resumed count still remembers who is in it.
 - `distinct.jsonl` :: one JSON line per distinct value a distinct-counting
   rule has seen from an address... `rule`, `ip`, `value`, and the value's
-  newest `epoch`, so a restart resumes a partial cardinality count.
+  newest `epoch`, so a restart resumes a partial cardinality count. For a
+  rule that groups `by` a field, `ip` is what that field held, a username say.
 - `pending.csv` :: `ip,ban_time`. One row per ban Ereshkigal could not be
   reached for or refused... `ban_time` in seconds, empty meaning the kur's default.
 - `pending_cidr.csv` :: `net,ban_time`. The subnet twin, a network where
@@ -394,7 +396,7 @@ under an exclusive lock...
 - `kur` :: the kur that banished.
 - `ip` :: the banished address... or the network, for a subnet banishment.
 - `rule` :: the rule behind the determination, empty when no rule match
-  stands behind the ban, a recidive escalation for one.
+  stands behind the ban. A recidive escalation is not a row of its own.
 - `watcher` :: the watcher whose line fed the match, empty likewise.
 
 It is pruned to `ledger_keep` on the checkpoint cadence, never below the

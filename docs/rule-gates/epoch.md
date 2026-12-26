@@ -16,7 +16,7 @@ rule_gates:
 ## At a glance
 
 - phase :: line
-- rule types :: every type
+- rule types :: every type, though with no `var` it does nothing on a `json` or `raw` line, those parsers finding no timestamp
 - keys on :: a found value, or the line's own timestamp
 - vetoes :: no, it only lifts
 - needs :: nothing

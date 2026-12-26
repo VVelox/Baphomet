@@ -29,16 +29,27 @@
 #     it wants a decision rather than a group that drops in whole. Add it by name
 #     once you know your own config.
 #
+#   the detection-only rules... syslog/freeradius-auth, syslog/su,
+#   syslog/sudo-policy, syslog/systemd-flap, syslog/linux-apparmor-denied, and
+#   the syslog/*_errors ones
+#     They ban nobody, so they are for whoever reads the EVE log to pick.
+#
 #   the readers, the sshd mode variants, and the distinct-cardinality rules
 #     Opt-in by listing, each for its own reason. See rules.md.
+
+syslog/authelia
+syslog/authelia-json
+syslog/dante
 syslog/freeradius-unknown-client
 syslog/froxlor-auth
 syslog/haproxy-http-auth
 syslog/monit
+syslog/mysqld-auth
 syslog/nagios
 syslog/openvpn
 syslog/phpmyadmin-syslog
 syslog/postgresql
+syslog/proxmox
 syslog/rsyncd
 syslog/samba
 syslog/scanlogd
@@ -47,5 +58,7 @@ syslog/slapd
 syslog/strongswan
 syslog/suhosin
 syslog/unbound-refused
+syslog/vaultwarden
 syslog/webmin-auth
 syslog/xinetd-fail
+syslog/xrdp

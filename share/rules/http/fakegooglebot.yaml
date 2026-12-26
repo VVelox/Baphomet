@@ -6,7 +6,7 @@
 # and counts only when no confirmed name is Google's... so the real
 # Googlebot passes and the pretenders are banished on the first request.
 # The gate needs enable_rdns (on by default) and the optional Net::DNS
-# module... with out either it fails closed and this rule counts
+# and POE::Component::Client::DNS modules... with out any of those it fails closed and this rule counts
 # nothing, loudly at start. The embedded tests carry dns fixtures and so
 # prove the gate's whole judgment... the pretender, the PTR-less, the
 # spoofed, the real crawler spared, and the outage holding back. The

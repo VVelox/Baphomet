@@ -4,7 +4,7 @@
 # lines.
 #
 # A raw rule and not a syslog one, because NSD's own log file carries no syslog
-# header... it writes its own prefix, and has written three of them over the
+# header... it writes its own prefix, and has written two of them over the
 # years: a bracketed epoch, and a bracketed ISO timestamp with milliseconds since
 # 4.3.x. The head below steps over either, and over a BSD syslog header too, so
 # the one rule serves a deployment logging to `logfile:` and one logging to

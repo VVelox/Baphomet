@@ -105,4 +105,19 @@ $galla->checkpoint;
 my $reborn = App::Baphomet::Galla->new( config => $dir . '/config.toml', name => 'vc' );
 is( scalar( keys( %{ $reborn->{distinct_counters}{'json/vc'}{'bob'} } ) ), 3, 'the by-keyed set rides the tablet across a restart' );
 
+# a line with out the field the group is by is counted toward nothing, so its
+# event has neither a score nor the one it would have had to reach
+$galla->{eve_enable} = 1;
+$galla->{eve_log}    = $dir . '/eve.json';
+feed( $galla, event => 'login_fail', src => '4.4.4.4' );
+feed( $galla, event => 'login_fail', user => 'carol', src => '5.5.5.5' );
+open( my $eve, '<', $dir . '/eve.json' ) || die($!);
+my @events = map { JSON::MaybeXS::decode_json($_) } <$eve>;
+close($eve);
+is_deeply(
+	[ map { [ $_->{src_ip} // $_->{found}{src}, $_->{score}, $_->{threshold} ] } @events ],
+	[ [ '4.4.4.4', undef, undef ], [ '5.5.5.5', 1, 2 ] ],
+	'a event has a threshold when it has a score and not otherwise'
+);
+
 done_testing;

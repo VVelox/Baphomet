@@ -261,7 +261,8 @@ Top level keys are as below.
         Default :: []
 
     - auth_temp_dir :: Dir used for the ownership challenge cookie files,
-          passed to L<POE::Component::Server::JSONUnix>.
+          passed to L<POE::Component::Server::JSONUnix>. Not used where that
+          goes by the peer credentials of the kernel.
         Default :: undef
 
     - command_perms :: Per command authorization for the Neti gate, layered
@@ -272,8 +273,8 @@ Top level keys are as below.
           status, status_all, status_galla, accused, marked, tracked,
           watching, banished, digest, and stop. Keys...
 
-              default :: The verdict for a command that no rule and no
-                  baseline speaks to, one of C<allow> or C<deny>.
+              default :: The verdict for whoever a rule of only denials does
+                  not name, one of C<allow> or C<deny>.
                   Default :: deny
 
               commands :: A table keyed by command name, or the catch-all
@@ -328,7 +329,8 @@ Top level keys are as below.
         Default :: /var/log/baphomet/eve.json
 
     - eve_enable :: Whether to actually write the EVE log. The path is set
-          by default but nothing is written unless this is turned on.
+          by default but nothing is written unless this is turned on. A
+          galla with a detection rule turns it on for itself.
         Default :: 0
 
     - geoip_db :: Path to a MaxMind GeoIP2/GeoLite2 country database, for

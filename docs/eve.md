@@ -31,8 +31,11 @@ observe-mode pair, and a detection pair. Within a pair the terminal event
 subsumes the routine one: a line whose hit crosses the threshold emits
 only the `banish` (or `alert`, or `sighted`), never a `found` (or `noted`,
 or `sighting`) beside it, since the terminal event already carries the
-whole match. So one line is one event... a burst of failures reads as
-several `found`s and then a single `banish` on the one that tipped it.
+whole match. So a rule firing on a line is usually one event... a burst of
+failures reads as several `found`s and then a single `banish` on the one that
+tipped it. A line that tips several offenders, or an address and its subnet,
+writes one for each, and under an `overlap` of `shadow` or `all` every rule
+that fires on it writes its own.
 
 - **found** :: a rule matched a line and the offender stayed under the
   threshold. The record of a sighting that did not (yet) act.
@@ -50,7 +53,9 @@ several `found`s and then a single `banish` on the one that tipped it.
   already consumed is demoted to observe mode for that hit and reads as a
   `noted` too... the winner made the real judgment, this records who else
   saw it. A `mark_only` rule is the exception: it brands the same before
-  and after the winner, so it keeps its `found` either way. See
+  and after the winner, so it keeps its `found` either way. A detection rule
+  is another, never having a real judgment to demote, and stays a `sighting`
+  or `sighted`. See
   [rules](rules.md) and [configuration](configuration.md).
 - **alert** :: the observe-mode twin of `banish`, an offender whose score
   reached the threshold under observe mode... or under demotion, the two
@@ -355,11 +360,15 @@ jq -r 'select(.event_type=="found" and .subject_vars_scores)
 
 ## Notes
 
-- `found` fires on every match, not every line read, so the volume tracks
+- `found` is written per match, not per line read, so the volume tracks
   how much abuse is landing, not how chatty the logs are... still, a site
   under heavy attack writes a lot, so mind the disk. `noted` and `alert`
   are the same, for rules running in observe mode, as are `sighting` and
   `sighted` for detection rules.
+- A few matches write nothing. A crossing writes no `found` of its own, and
+  neither a `banish` when the address is already on its way to Kur or waiting
+  to be, or when under `resolve_ban` the name does not resolve. A `track_only`
+  rule writes nothing unless `track_only_eve_store` is on.
 - A detection rule (one with a `detection_var`) writes only to EVE, so its
   output would vanish with the log off... loading one forces `eve_enable` on,
   logged at start, so a detection deployment is never a silent no-op.

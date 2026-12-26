@@ -1,8 +1,8 @@
 ---
 # Matches Nagios NRPE unauthorized access attempts. Based on the fail2ban
 # nagios filter, translated to Baphomet.
-rev: 2
-msg: "[NAGIOS] NRPE bad command / access denied"
+rev: 3
+msg: "[NAGIOS] NRPE host not allowed"
 severity: medium
 classtype: attempted-recon
 src_ip_var: SRC

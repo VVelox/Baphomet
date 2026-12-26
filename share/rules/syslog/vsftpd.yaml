@@ -6,8 +6,8 @@
 # the FAIL LOGIN shape and names the account tried, pam the
 # pam_unix(vsftpd:auth) shape beside it. The address stays the rule's own SRC
 # capture: vsftpd hands its client address over with any ::ffff: prefix
-# intact, and SRC strips it.
-rev: 4
+# intact, and the patterns step over it.
+rev: 5
 msg: "[VSFTPD] login failure"
 severity: high
 classtype: brute-force
@@ -20,7 +20,7 @@ rule_gates:
       - vsftpd
       - pam
   - message_regexp:
-      - '^\(?pam_unix(?:\(\S+\))?\)?:?\s+authentication failure; logname=\S* uid=\S* euid=\S* tty=(?:ftp)? ruser=(?:\S*|.*?) rhost=%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
+      - '^\(?pam_unix(?:\(\S+\))?\)?:?\s+authentication failure; logname=\S* uid=\S* euid=\S* tty=(?:ftp)? ruser=(?:\S*|.*?) rhost=(?:::ffff:)?%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
       # The bracketed account is whatever the client typed, so it may carry a whole
       # forged "] FAIL LOGIN: Client "<addr>"" of its own. Greedy takes the last
       # one, and only vsftpd's own refusal reason may follow it, so nothing the
@@ -49,6 +49,10 @@ tests:
       found: 1
       data:
         SRC: "192.0.2.1"
+    - message: "Nov  7 10:00:00 ftp vsftpd: pam_unix(vsftpd:auth): authentication failure; logname= uid=0 euid=0 tty=ftp ruser=neti rhost=::ffff:192.0.2.11"
+      found: 1
+      data:
+        SRC: "192.0.2.11"
     # an account with a space in it, which vsftpd hands pam as ruser
     - message: "Nov  7 10:00:00 ftp vsftpd: pam_unix(vsftpd:auth): authentication failure; logname= uid=0 euid=0 tty=ftp ruser=a b rhost=192.0.2.9"
       found: 1
