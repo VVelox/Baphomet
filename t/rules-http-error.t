@@ -6,7 +6,7 @@ use Test::More;
 use File::Temp            qw( tempdir );
 use File::Path            qw( make_path );
 use App::Baphomet::Config qw( check_kur_def );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 my $rules_dir = tempdir( CLEANUP => 1 );
@@ -22,7 +22,7 @@ sub write_rule {
 
 sub apache_line {
 	my ( $module, $level, $client, $message ) = @_;
-	return App::Baphomet::Parser::parse( 'apache_error',
+	return Log::Parser::parse( 'apache_error',
 		      '[Thu Jun 27 11:55:44.569531 2013] ['
 			. ( defined($module) ? $module . ':' : '' )
 			. $level
@@ -104,9 +104,9 @@ ok( !defined( $rule->check( apache_line( 'auth_basic', 'error', '1.2.3.4', 'some
 	'non-matching message not found' );
 
 # other parser shapes are refused
-my $syslog_parsed = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: foo' );
+my $syslog_parsed = Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: foo' );
 ok( !defined( $rule->check($syslog_parsed) ), 'syslog shaped lines are refused' );
-my $access_parsed = App::Baphomet::Parser::parse( 'http_access',
+my $access_parsed = Log::Parser::parse( 'http_access',
 	'1.2.3.4 - - [12/Jul/2026:08:15:50 -0500] "GET / HTTP/1.1" 200 5' );
 ok( !defined( $rule->check($access_parsed) ), 'access log shaped lines are refused' );
 
@@ -129,7 +129,7 @@ tests:
 EOR
 
 my $nginx_rule = $rules->load('http_error/nginx');
-my $nginx_parsed = App::Baphomet::Parser::parse( 'nginx_error',
+my $nginx_parsed = Log::Parser::parse( 'nginx_error',
 	'2012/04/09 11:53:36 [error] 2865#0: *66647 user "xyz": password mismatch, client: 192.0.43.10, server: x, request: "GET / HTTP/1.1", host: "x"'
 );
 $found = $nginx_rule->check($nginx_parsed);

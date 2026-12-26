@@ -15,7 +15,7 @@ BEGIN {
 }
 
 use App::Baphomet::Primitives ();
-use App::Baphomet::Parser     ();
+use Log::Parser               ();
 use App::Baphomet::Rule       ();
 
 #
@@ -89,7 +89,7 @@ sub raw_rule {
 	);
 }
 
-sub line { return App::Baphomet::Parser::parse( 'raw', $_[0] ); }
+sub line { return Log::Parser::parse( 'raw', $_[0] ); }
 
 #
 # a composed pattern... a syslog timestamp fragment, then a bare INT port,

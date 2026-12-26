@@ -23,7 +23,7 @@ sub syslog_record {
 	return { 'daemon' => $daemon, 'message' => $message };
 }
 
-# a parsed record of the shape App::Baphomet::Parser::JSON hands back
+# a parsed record of the shape Log::Parser::JSON hands back
 sub json_record {
 	my (%fields) = @_;
 

@@ -455,7 +455,7 @@ Watcher hashes take the keys below.
           log = [ "/var/log/maillog", "/var/log/mail/*.log" ]
 
     - parser :: The parser for lines of that log. See
-          L<App::Baphomet::Parser> for the known parsers.
+          L<Log::Parser> for the known parsers.
         Default :: syslog
 
     - rule :: The rule, or a array of rules, to match parsed lines
@@ -1109,7 +1109,7 @@ sub check_kur_def {
 		die( 'The kur "' . $name . '" has no watchers' );
 	}
 
-	require App::Baphomet::Parser;
+	require Log::Parser;
 	require App::Baphomet::Rules;
 
 	foreach my $watcher_name ( sort( keys( %{$watchers} ) ) ) {
@@ -1179,7 +1179,7 @@ sub check_kur_def {
 			watcher_join( $watcher, $where );
 		}
 
-		if ( defined( $watcher->{parser} ) && !App::Baphomet::Parser::is_known( $watcher->{parser} ) ) {
+		if ( defined( $watcher->{parser} ) && !Log::Parser::is_known( $watcher->{parser} ) ) {
 			die( $where . 'has the unknown parser "' . $watcher->{parser} . '"' );
 		}
 		# journalctl is run with -o json, so what it hands over is JSON with the

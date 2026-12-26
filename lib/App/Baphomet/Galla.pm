@@ -24,7 +24,7 @@ use Ereshkigal::Client                       ();
 use Ereshkigal::IP                           qw( normalize_ip normalize_cidr );
 use App::Baphomet::Config
 	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config check_rule_config_names read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped );
-use App::Baphomet::Parser      ();
+use Log::Parser                ();
 use App::Baphomet::Primitives  ();
 use App::Baphomet::Rules       ();
 use App::Baphomet::Marks       ();
@@ -3176,7 +3176,7 @@ sub _index_field {
 #
 #    - watcher :: The watcher hash, the one out of $self->{watchers}.
 #
-#    - parsed :: The parsed record, as App::Baphomet::Parser handed it back.
+#    - parsed :: The parsed record, as Log::Parser handed it back.
 #          The index field is read from its envelope for the daemon, from its
 #          flattened fields otherwise.
 #
@@ -3270,7 +3270,7 @@ sub _process_record {
 		return;
 	}
 
-	my $parsed = App::Baphomet::Parser::parse( $watcher->{parser}, $line );
+	my $parsed = Log::Parser::parse( $watcher->{parser}, $line );
 	if ( !defined($parsed) ) {
 		$self->_tick( 'unparsed', $watcher_name );
 		return;

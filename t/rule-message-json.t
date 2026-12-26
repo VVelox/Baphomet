@@ -6,7 +6,7 @@ use Test::More;
 use File::Temp   qw( tempdir );
 use File::Path   qw( make_path );
 use MIME::Base64 qw( encode_base64 );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 # the message_json flag... a syslog rule whose daemon logs a JSON object as its
@@ -28,7 +28,7 @@ my $rules = App::Baphomet::Rules->new( 'rules_dir' => $dir, shipped => 0 );
 
 sub found {
 	my ( $name, $line ) = @_;
-	my $parsed = App::Baphomet::Parser::parse( 'bsd_syslog', $line );
+	my $parsed = Log::Parser::parse( 'bsd_syslog', $line );
 	my $rule   = $rules->load($name);
 	return $rule->check($parsed);
 }

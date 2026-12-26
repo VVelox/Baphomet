@@ -8,7 +8,7 @@ use warnings;
 use Test::More;
 
 use App::Baphomet::Gate   qw( bind_rule_gates walk_offense );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rule   ();
 
 sub rule_of {
@@ -20,7 +20,7 @@ sub rule_of {
 sub check {
 	my ( $rule, $line, %line_ctx ) = @_;
 
-	return $rule->check( App::Baphomet::Parser::parse( $rule->type, $line ), 'w', \%line_ctx );
+	return $rule->check( Log::Parser::parse( $rule->type, $line ), 'w', \%line_ctx );
 }
 
 #
@@ -73,7 +73,7 @@ my $keyed = rule_of(
 );
 %tracked = ();
 foreach my $message ( 'fail 7', 'fail 7', 'from 7 192.0.2.1' ) {
-	$keyed->check( App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 host1 x[1]: ' . $message ),
+	$keyed->check( Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 host1 x[1]: ' . $message ),
 		'w', { 'now' => 1000, 'tracked' => \%tracked } );
 }
 is( $tracked{seen}{7}{fields}{LINES}, 1, 'the line that completes two and is one itself is tallied the once' );
@@ -138,7 +138,7 @@ my $weighing = rule_of(
 );
 my $weighing_bound = bind_rule_gates( $weighing->rule_gates, {}, 'w' );
 foreach my $case ( [ 'fail 192.0.2.1 for root', 3 ], [ 'fail 192.0.2.1 for neti', undef ] ) {
-	my $offenses = $weighing->walk_line( $weighing_bound, App::Baphomet::Parser::parse( 'raw', $case->[0] ), 'w', { 'now' => 1000 } );
+	my $offenses = $weighing->walk_line( $weighing_bound, Log::Parser::parse( 'raw', $case->[0] ), 'w', { 'now' => 1000 } );
 	walk_offense( $weighing_bound, $offenses->[0] );
 	is( $offenses->[0]{weight_times}, $case->[1], 'a when on the MESSAGE of "' . $case->[0] . '"' );
 }

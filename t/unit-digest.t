@@ -8,7 +8,7 @@ use Test::More;
 
 use Digest::SHA qw( hmac_sha256_hex );
 use App::Baphomet::Gate         qw( bind_rule_gates );
-use App::Baphomet::Parser       ();
+use Log::Parser                 ();
 use App::Baphomet::Rule         ();
 use App::Baphomet::Gate::digest     qw( digest_of );
 use App::Baphomet::Gate::concurrent ();
@@ -69,7 +69,7 @@ sub digesting_rule {
 sub walked {
 	my ( $rule, $bound, $line, %line_ctx ) = @_;
 
-	return $rule->walk_line( $bound, App::Baphomet::Parser::parse( 'json', $line ), 'w', { 'now' => 1000, %line_ctx } );
+	return $rule->walk_line( $bound, Log::Parser::parse( 'json', $line ), 'w', { 'now' => 1000, %line_ctx } );
 }
 
 my $hash    = digest_of( 'neti', $key );

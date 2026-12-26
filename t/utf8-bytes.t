@@ -10,7 +10,7 @@ use File::Temp   qw( tempdir );
 use MIME::Base64 qw( encode_base64 );
 use Encode       ();
 
-use App::Baphomet::Parser       ();
+use Log::Parser                 ();
 use App::Baphomet::Rules        ();
 use App::Baphomet::Gate::digest qw( digest_of );
 
@@ -26,23 +26,23 @@ foreach my $name ( sort( keys(%names) ) ) {
 	my $escaped = $names{$name};
 	my $message = 'Invalid user ' . $name . ' from 192.0.2.7';
 
-	my $text = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 host1 sshd[1]: ' . $message );
+	my $text = Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 host1 sshd[1]: ' . $message );
 	is( $text->{message}, $message, $escaped . ' is bytes from bsd_syslog' );
 
 	my $journal
-		= App::Baphomet::Parser::parse( 'journal', '{"MESSAGE":"' . $message . '","SYSLOG_IDENTIFIER":"sshd"}' );
+		= Log::Parser::parse( 'journal', '{"MESSAGE":"' . $message . '","SYSLOG_IDENTIFIER":"sshd"}' );
 	is( $journal->{message}, $message, '... and the same from journal' );
 
-	my $json_syslog = App::Baphomet::Parser::parse( 'json_syslog', '{"MESSAGE":"' . $message . '","PROGRAM":"sshd"}' );
+	my $json_syslog = Log::Parser::parse( 'json_syslog', '{"MESSAGE":"' . $message . '","PROGRAM":"sshd"}' );
 	is( $json_syslog->{message}, $message, '... and from json_syslog' );
 
 	my $json
-		= App::Baphomet::Parser::parse( 'json', '{"user":"' . $name . '","' . $name . '":1,"list":["' . $name . '"]}' );
+		= Log::Parser::parse( 'json', '{"user":"' . $name . '","' . $name . '":1,"list":["' . $name . '"]}' );
 	is( $json->{fields}{user},     $name, '... and from json' );
 	is( $json->{fields}{'list.0'}, $name, '... inside a array' );
 	is( $json->{fields}{$name},    1,     '... and as a key' );
 
-	my $from_escape = App::Baphomet::Parser::parse( 'json', '{"user":"' . $escaped . '"}' );
+	my $from_escape = Log::Parser::parse( 'json', '{"user":"' . $escaped . '"}' );
 	is( $from_escape->{fields}{user}, $name, '... and written as a \u escape' );
 
 	is(
@@ -54,7 +54,7 @@ foreach my $name ( sort( keys(%names) ) ) {
 } ## end foreach my $name ( sort( keys(%names) ) )
 
 is_deeply(
-	App::Baphomet::Parser::utf8_bytes( { 'n' => 5, 'u' => undef, 'a' => [ "\x{e9}", 'x' ] } ),
+	Log::Parser::utf8_bytes( { 'n' => 5, 'u' => undef, 'a' => [ "\x{e9}", 'x' ] } ),
 	{ 'n' => 5, 'u' => undef, 'a' => [ "\xc3\xa9", 'x' ] },
 	'utf8_bytes encodes the strings and leaves the rest'
 );
@@ -76,7 +76,7 @@ sub found {
 	print $rule_fh "---\nrule_gates:\n" . $gates;
 	close($rule_fh);
 
-	my $parsed = App::Baphomet::Parser::parse( $parser, $line );
+	my $parsed = Log::Parser::parse( $parser, $line );
 	return defined( $rules->load($name)->check( $parsed, 'test', { 'now' => time } ) ) ? 1 : 0;
 } ## end sub found
 

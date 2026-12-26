@@ -5,7 +5,7 @@ use warnings;
 use Test::More;
 use File::Temp qw( tempdir );
 use File::Path qw( make_path );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 # the generic gate / selections / keywords, now on the http and http_error
@@ -26,13 +26,13 @@ my $rules = App::Baphomet::Rules->new( 'rules_dir' => $dir, shipped => 0 );
 
 sub http_line {
 	my ( $request, $status, $ua ) = @_;
-	return App::Baphomet::Parser::parse( 'http_access',
+	return Log::Parser::parse( 'http_access',
 		'203.0.113.9 - - [12/Jul/2026:08:15:50 -0500] "' . $request . '" ' . $status . ' 196 "-" "' . $ua . '"' );
 }
 
 sub err_line {
 	my ( $module, $level, $message ) = @_;
-	return App::Baphomet::Parser::parse( 'apache_error',
+	return Log::Parser::parse( 'apache_error',
 		'[Thu Jun 27 11:55:44.569531 2013] [' . $module . ':' . $level . '] [pid 1] [client 203.0.113.9:2345] ' . $message );
 }
 

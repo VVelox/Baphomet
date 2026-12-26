@@ -6,7 +6,7 @@ use Test::More;
 use File::Temp            qw( tempdir );
 use File::Path            qw( make_path );
 use App::Baphomet::Config qw( check_kur_def );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 my $rules_dir = tempdir( CLEANUP => 1 );
@@ -22,7 +22,7 @@ sub write_rule {
 
 sub json_line {
 	my ($json) = @_;
-	return App::Baphomet::Parser::parse( 'json', $json );
+	return Log::Parser::parse( 'json', $json );
 }
 
 write_rule( 'json/probes', <<'EOR' );
@@ -82,7 +82,7 @@ ok( !defined( $rule->check( json_line('{"c":"ACCESS","msg":"nothing of note"}') 
 	'no match entry hit means not found' );
 
 # other parser shapes are refused
-my $syslog_parsed = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: foo' );
+my $syslog_parsed = Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: foo' );
 ok( !defined( $rule->check($syslog_parsed) ), 'syslog shaped lines are refused' );
 
 #

@@ -5,7 +5,7 @@ use warnings;
 use Test::More;
 use File::Temp            qw( tempdir );
 use File::Path            qw( make_path );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 my $rules_dir = tempdir( CLEANUP => 1 );
@@ -22,7 +22,7 @@ sub write_rule {
 
 sub raw_line {
 	my ($line) = @_;
-	return App::Baphomet::Parser::parse( 'raw', $line );
+	return Log::Parser::parse( 'raw', $line );
 }
 
 #
@@ -188,7 +188,7 @@ ok( defined($mixed), 'mixed string and hash entries load' );
 
 sub syslog_line {
 	my ($line) = @_;
-	return App::Baphomet::Parser::parse( 'bsd_syslog', $line );
+	return Log::Parser::parse( 'bsd_syslog', $line );
 }
 
 write_rule( 'syslog/session', <<'EOR' );
@@ -302,7 +302,7 @@ make_path( $rules_dir . '/json' );
 
 sub json_line {
 	my ($line) = @_;
-	return App::Baphomet::Parser::parse( 'json', $line );
+	return Log::Parser::parse( 'json', $line );
 }
 
 write_rule( 'json/conn', <<'EOR' );

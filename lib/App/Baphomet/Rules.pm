@@ -4,12 +4,12 @@ use v5.40;
 # log data is raw bytes of unknown encoding... under unicode_strings \s, \w,
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
-use Ref::Util             qw( is_plain_hashref );
-use File::ShareDir        ();
-use Path::Tiny            qw( path );
-use YAML::XS              ();
-use App::Baphomet::Parser ();
-use App::Baphomet::Rule   ();
+use Ref::Util           qw( is_plain_hashref );
+use File::ShareDir      ();
+use Path::Tiny          qw( path );
+use YAML::XS            ();
+use Log::Parser         ();
+use App::Baphomet::Rule ();
 
 =pod
 
@@ -225,7 +225,7 @@ sub load {
 
 	# YAML decodes to characters and a log line is bytes, so a non-ASCII value
 	# or regexp of the rule would match no line as it is
-	$def = App::Baphomet::Parser::utf8_bytes($def);
+	$def = Log::Parser::utf8_bytes($def);
 
 	my $rule = App::Baphomet::Rule->new( 'name' => $name, 'def' => $def );
 

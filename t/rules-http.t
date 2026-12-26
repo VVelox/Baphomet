@@ -6,7 +6,7 @@ use Test::More;
 use File::Temp            qw( tempdir );
 use File::Path            qw( make_path );
 use App::Baphomet::Config qw( check_kur_def );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 my $rules_dir = tempdir( CLEANUP => 1 );
@@ -22,7 +22,7 @@ sub write_rule {
 
 sub parsed_line {
 	my ( $host, $request, $status, $user_agent ) = @_;
-	return App::Baphomet::Parser::parse( 'http_access',
+	return Log::Parser::parse( 'http_access',
 		      $host
 			. ' - - [12/Jul/2026:08:15:50 -0500] "'
 			. $request . '" '
@@ -107,7 +107,7 @@ ok( defined( $rule->check( parsed_line( '203.0.113.9', 'GET /.env HTTP/1.1', 499
 	'status gate regexp entry matches' );
 
 # a syslog-parsed line is never an offense to a http rule
-my $syslog_parsed = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: foo' );
+my $syslog_parsed = Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: foo' );
 ok( !defined( $rule->check($syslog_parsed) ), 'syslog shaped lines are refused' );
 
 #

@@ -20,7 +20,7 @@ BEGIN {
 }
 
 use App::Baphomet::Galla  ();
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 
 my $dir = tempdir( CLEANUP => 1 );
 make_path( $dir . '/rules/syslog', $dir . '/run', $dir . '/cache', $dir . '/eve' );

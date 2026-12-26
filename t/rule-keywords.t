@@ -6,7 +6,7 @@ use Test::More;
 use File::Temp   qw( tempdir );
 use File::Path   qw( make_path );
 use MIME::Base64 qw( encode_base64 );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 # keyword search across fields... the reserved %%%ANY%%% field fans a predicate
@@ -28,7 +28,7 @@ my $rules = App::Baphomet::Rules->new( 'rules_dir' => $dir, shipped => 0 );
 
 sub matches {
 	my ( $name, $line ) = @_;
-	my $parsed = App::Baphomet::Parser::parse( 'json', $line );
+	my $parsed = Log::Parser::parse( 'json', $line );
 	my $rule   = $rules->load($name);
 	return defined( $rule->check($parsed) ) ? 1 : 0;
 }
@@ -98,7 +98,7 @@ make_path( $dir . '/syslog' );
 
 sub syslog_matches {
 	my ( $name, $message ) = @_;
-	my $parsed = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[123]: ' . $message );
+	my $parsed = Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[123]: ' . $message );
 	my $rule   = $rules->load($name);
 	return defined( $rule->check($parsed) ) ? 1 : 0;
 }

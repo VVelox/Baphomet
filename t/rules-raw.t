@@ -6,7 +6,7 @@ use Test::More;
 use File::Temp            qw( tempdir );
 use File::Path            qw( make_path );
 use App::Baphomet::Config qw( check_kur_def );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 my $rules_dir = tempdir( CLEANUP => 1 );
@@ -50,7 +50,7 @@ is( $naming->{names}[0], 'SRC', 'ban_var' );
 
 sub raw_line {
 	my ($line) = @_;
-	return App::Baphomet::Parser::parse( 'raw', $line );
+	return Log::Parser::parse( 'raw', $line );
 }
 
 my $found = $rule->check( raw_line('2026-07-12 08:15:50 auth failure from 1.2.3.4') );

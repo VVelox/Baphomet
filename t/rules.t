@@ -8,7 +8,7 @@ use File::Path            qw( make_path );
 use File::Spec            ();
 use Path::Tiny            qw( path );
 use App::Baphomet::Rules  ();
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 
 my $rules_dir = tempdir( CLEANUP => 1 );
 make_path( $rules_dir . '/syslog' );
@@ -23,7 +23,7 @@ sub write_rule {
 
 sub parsed_line {
 	my ( $daemon, $message ) = @_;
-	return App::Baphomet::Parser::parse( 'bsd_syslog',
+	return Log::Parser::parse( 'bsd_syslog',
 		'Jul 12 08:15:50 mail01 ' . $daemon . '[123]: ' . $message );
 }
 

@@ -5,7 +5,7 @@ use strict;
 use warnings;
 use Test::More;
 use App::Baphomet::Rule   ();
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Tracks ();
 
 plan tests => 34;
@@ -194,7 +194,7 @@ my $now = 1_000_000_000;
 sub feed {
 	my ( $rule, $message ) = @_;
 
-	my $parsed = App::Baphomet::Parser::parse( 'syslog', $message );
+	my $parsed = Log::Parser::parse( 'syslog', $message );
 	return $rule->check( $parsed, 'tracked.t', { 'seq' => 0, 'source' => '', 'now' => $now, 'tracked' => \%store } );
 }
 
@@ -248,7 +248,7 @@ my $overwrite = build_ok(
 		],
 	}
 );
-my $parsed_own = App::Baphomet::Parser::parse( 'syslog',
+my $parsed_own = Log::Parser::parse( 'syslog',
 	'Jan  2 03:04:05 mx1 postfix/local[222]: AAA111: to=<line@example.org>, status=sent' );
 my $own_found
 	= $overwrite->check( $parsed_own, 'tracked.t', { 'seq' => 0, 'source' => '', 'now' => $now, 'tracked' => \%own } );
@@ -276,7 +276,7 @@ my $noqueue = build_ok(
 		],
 	}
 );
-my $noqueue_parsed = App::Baphomet::Parser::parse( 'syslog',
+my $noqueue_parsed = Log::Parser::parse( 'syslog',
 	'Jan  2 03:04:05 mx1 postfix/smtpd[111]: NOQUEUE: reject: RCPT from bad.example.net[203.0.113.9]' );
 ok(
 	defined(
@@ -302,7 +302,7 @@ my $first_only = build_ok(
 	}
 );
 my $seen_parsed
-	= App::Baphomet::Parser::parse( 'syslog', 'Jan  2 03:04:05 mx1 postfix/smtpd[111]: BBB222: client=x[1.2.3.4]' );
+	= Log::Parser::parse( 'syslog', 'Jan  2 03:04:05 mx1 postfix/smtpd[111]: BBB222: client=x[1.2.3.4]' );
 my $ctx_first = { 'seq' => 0, 'source' => '', 'now' => $now, 'tracked' => \%first };
 ok( defined( $first_only->check( $seen_parsed, 'tracked.t', $ctx_first ) ),
 	'not_tracked passes on the first sighting' );
@@ -326,7 +326,7 @@ my $ignoring = build_ok(
 		],
 	}
 );
-my $sent_parsed = App::Baphomet::Parser::parse( 'syslog',
+my $sent_parsed = Log::Parser::parse( 'syslog',
 	'Jan  2 03:04:05 mx1 postfix/local[222]: CCC333: to=<ok@example.org>, status=sent' );
 is(
 	$ignoring->check(
@@ -422,7 +422,7 @@ my $tracked_asks = 0;
 	local *App::Baphomet::Gate::not_tracked::ask = sub { $tracked_asks++; return 1; };
 	local *App::Baphomet::Gate::track::ask       = sub { $tracked_asks++; return 1; };
 	my $plain_line
-		= App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: bad thing from 192.0.2.8' );
+		= Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 sshd[1]: bad thing from 192.0.2.8' );
 	my $found = $plain->check( $plain_line, 'plain-scope', { 'seq' => 0, 'source' => '', 'now' => 1_000_000_000 } );
 	ok( defined($found), 'the plain rule still matches after its gates were read' );
 }

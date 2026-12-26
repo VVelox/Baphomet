@@ -8,7 +8,7 @@ use Exporter              qw( import );
 use Ref::Util             qw( is_plain_arrayref is_plain_hashref );
 use List::Util            qw( all any );
 use App::Baphomet::Marks  qw( join_key );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Shape  qw( is_kind is_non_negative_int );
 use App::Baphomet::Tracks qw( track_get );
 use App::Baphomet::Gate   qw( bind_rule_gates walk_offense );
@@ -436,7 +436,7 @@ sub run_tests {
 
 				my $parsed;
 				try {
-					$parsed = App::Baphomet::Parser::parse( $parser, $message );
+					$parsed = Log::Parser::parse( $parser, $message );
 				} catch ($caught) {
 					push( @{ $results->{failures} }, $where . ' has a unusable parser... ' . $caught );
 					next TEST;

@@ -473,7 +473,7 @@ one that made no offense.
           L<App::Baphomet::Gate/bind_rule_gates> returns, or as they are,
           as L<App::Baphomet::Gate/line_walk_of> returns.
 
-    - parsed :: The parsed line, as L<App::Baphomet::Parser> returns.
+    - parsed :: The parsed line, as L<Log::Parser> returns.
 
     - scope :: The correlation scope, the watcher name.
 

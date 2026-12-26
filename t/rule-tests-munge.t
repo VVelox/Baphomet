@@ -12,7 +12,7 @@ use strict;
 use warnings;
 use Test::More;
 
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rule   ();
 
 # the enrichment needs Log-Munger and its shipped munger files... skip the
@@ -280,7 +280,7 @@ my $oth = App::Baphomet::Rule->new(
 	def  => { rule_gates => [ $shared_daemons, { mungers => ['postfix'] }, @shared_matching ] },
 );
 
-my $line = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 host01 sshd[1]: Invalid user bob from 192.0.2.7' );
+my $line = Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 host01 sshd[1]: Invalid user bob from 192.0.2.7' );
 $one->check($line);
 ok( ref( $line->{_munge_fields} ) eq 'HASH', 'the munger decode is cached on the parsed line' );
 my $first = $line->{_munge_fields}{'sshd'};
@@ -293,7 +293,7 @@ is( scalar( keys %{ $line->{_munge_fields} } ), 2, 'a different munger set cache
 ok( exists( $line->{_munge_fields}{'postfix'} ), 'the other set has its own entry' );
 
 # a fresh line is decoded afresh... the cache lives exactly as long as the line
-my $next = App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:51 host01 sshd[1]: Invalid user eve from 192.0.2.8' );
+my $next = Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:51 host01 sshd[1]: Invalid user eve from 192.0.2.8' );
 ok( !exists( $next->{_munge_fields} ), 'a newly parsed line carries no cache' );
 $one->check($next);
 isnt( $next->{_munge_fields}{'sshd'}, $first, 'and gets its own decode rather than the previous line\'s' );

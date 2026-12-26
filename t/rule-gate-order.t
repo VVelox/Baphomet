@@ -3,7 +3,7 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rule   ();
 use App::Baphomet::Marks  qw( mark_set );
 use App::Baphomet::Gate   qw( bind_rule_gates walk_offense settle_offenders );
@@ -15,12 +15,12 @@ my $now = 1_000_000_000;
 
 sub json_line {
 	my ($line) = @_;
-	return App::Baphomet::Parser::parse( 'json', $line );
+	return Log::Parser::parse( 'json', $line );
 }
 
 sub syslog_line {
 	my ($message) = @_;
-	return App::Baphomet::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 ' . $message );
+	return Log::Parser::parse( 'bsd_syslog', 'Jul 12 08:15:50 mail01 ' . $message );
 }
 
 # checks one json line against a rule of the passed gates, over a tracked

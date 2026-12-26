@@ -32,6 +32,7 @@ my %WriteMakefileArgs = (
 		'File::ShareDir'                   => '0',
 		'JSON::MaybeXS'                    => '0',
 		'Log::Munger'                      => '0.1.0',
+		'Log::Parser'                      => '0',
 		'Net::Patricia'                    => '0',
 		'Net::Server::Daemonize'           => '0',
 		'Path::Tiny'                       => '0',

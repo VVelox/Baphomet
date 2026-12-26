@@ -5,9 +5,9 @@ use v5.40;
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
-use Ref::Util             qw( is_plain_hashref );
-use App::Baphomet::Parser ();
-use App::Baphomet::Shape  qw( check_value );
+use Ref::Util            qw( is_plain_hashref );
+use Log::Parser          ();
+use App::Baphomet::Shape qw( check_value );
 
 =head1 NAME
 
@@ -105,7 +105,7 @@ sub ask {
 	my $parsed = $passage->{parsed};
 	if ( !exists( $parsed->{_message_json_extra} ) ) {
 		my $decoded;
-		eval { $decoded = App::Baphomet::Parser::parse( 'json', $parsed->{message} ); };
+		eval { $decoded = Log::Parser::parse( 'json', $parsed->{message} ); };
 		my $extra;
 		if ( is_plain_hashref($decoded) && is_plain_hashref( $decoded->{fields} ) ) {
 			$extra = { %{ $decoded->{fields} } };

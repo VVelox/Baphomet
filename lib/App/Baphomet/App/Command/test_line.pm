@@ -7,7 +7,7 @@ no feature 'unicode_strings';
 use App::Baphomet::App -command;
 use JSON::MaybeXS         ();
 use App::Baphomet::Config qw( load_config );
-use App::Baphomet::Parser ();
+use Log::Parser           ();
 use App::Baphomet::Rules  ();
 
 =head1 NAME
@@ -88,11 +88,9 @@ sub validate_args {
 	if ( @{$args} != 1 ) {
 		$self->usage_error('test_line takes exactly one arg, the line... quote it');
 	}
-	if ( !App::Baphomet::Parser::is_known( $opt->parser ) ) {
-		$self->usage_error( '"'
-				. $opt->parser
-				. '" is not a known parser... '
-				. join( ' ', App::Baphomet::Parser::known_parsers ) );
+	if ( !Log::Parser::is_known( $opt->parser ) ) {
+		$self->usage_error(
+			'"' . $opt->parser . '" is not a known parser... ' . join( ' ', Log::Parser::known_parsers ) );
 	}
 
 	return;
@@ -128,7 +126,7 @@ sub execute {
 	my $rule_file = $rules->rule_path($name);
 	my $rule      = $rules->load( $name, skip_tests => 1 );
 
-	my $parsed = App::Baphomet::Parser::parse( $opt->parser, $args->[0] );
+	my $parsed = Log::Parser::parse( $opt->parser, $args->[0] );
 
 	# rule_file rides along so the answer says which copy of the rule gave it...
 	# resolved, that is the config's override dir or the INSTALLED share dir, and
