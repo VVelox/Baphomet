@@ -16,9 +16,9 @@
 # speaking RADIUS at you that is in no clients.conf at all does name its address.
 #
 # Nothing is scanned for. The `freeradius` munger decomposes the line and the
-# gate reads two of its fields... a reason, which only the failures carry, and an
-# account, which the daemon's own lifecycle lines do not.
-rev: 1
+# gate reads two of its fields... an account, which the daemon's own lifecycle lines
+# do not have, and the result, which says OK for one that worked.
+rev: 2
 msg: "[FREERADIUS] authentication failure"
 severity: medium
 classtype: brute-force
@@ -32,14 +32,17 @@ rule_gates:
       - //^(?:radiusd|freeradius)$//
   - mungers:
       - freeradius
-  # no message_regexp... the munger's fields are the matcher. a reason is present
-  # on the failures and absent from "Login OK", and an account weeds out the
-  # daemon's lifecycle chatter
+  # no message_regexp... the munger's fields are the matcher. an account weeds out
+  # the daemon's lifecycle chatter, and of the lines with one only "Login OK" is no
+  # failure. a reason would not do, as a failure is not always given one, and
+  # "Invalid user" has no result, so the test is for it not being OK
   - gate:
-      - field: radius_reason
-        op: exists
       - field: radius_user
         op: exists
+      - field: radius_result
+        op: eq
+        value: OK
+        negate: true
   - detection_var:
       - radius_user
 tests:
@@ -54,8 +57,17 @@ tests:
       found: 1
       data:
         radius_user: "oracle"
+    # neither being given a reason
+    - message: 'Jul 12 08:15:50 mail01 radiusd[1234]: Login incorrect: [admin/password] (from client wifi port 0)'
+      found: 1
+      data:
+        radius_user: 'admin'
+    - message: 'Jul 12 08:15:50 mail01 radiusd[1234]: (12) Invalid user: [oracle] (from client wifi port 0)'
+      found: 1
+      data:
+        radius_user: 'oracle'
   negative:
-    # a success carries no reason
+    # a success
     - message: "Jul 12 08:16:00 radius01 radiusd[1234]: Login OK: [alice/<via Auth-Type = mschap>] (from client wifi port 0 cli aa-bb-cc-dd-ee-ff)"
       found: 0
     - message: "Jul 12 08:16:01 radius01 radiusd[1234]: (12) Login OK: [bob] (from client localhost port 0)"

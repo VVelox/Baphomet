@@ -45,7 +45,8 @@ daemons its daemon gate names.
   by the responsible login uid
   - daemon gate :: `audisp-syslog`, `audispd`, `audit`
 - `syslog/linux-auditd-avc-denied` :: auditd SELinux AVC `denied`
-  records... detection-only, counts by the denied process (`comm`)
+  records... detection-only, counts by the denied process (`comm`), or for a
+  USER_AVC the denied context
   - daemon gate :: `audisp-syslog`, `audispd`, `audit`
 - `syslog/linux-auditd-apparmor-denied` :: auditd AppArmor
   `apparmor="DENIED"` records, top-level and dbus-nested alike (any
@@ -222,8 +223,8 @@ daemons its daemon gate names.
 - `syslog/sudo-policy` :: sudo authorization failures... detection-only,
   counts by the offending username (`detection_var`), banishes nobody
   - daemon gate :: `sudo`
-- `syslog/su` :: failed su attempts (verbose, terse, PAM, and shadow
-  forms)... detection-only, counts by the invoking username, the
+- `syslog/su` :: failed su attempts (verbose, terse, PAM, shadow, and
+  FreeBSD forms)... detection-only, counts by the invoking username, the
   local-escalation twin of `sudo-policy`
   - daemon gate :: `su`
 - `syslog/vsftpd` :: vsftpd login failures
@@ -249,7 +250,7 @@ daemons its daemon gate names.
 - `syslog/suhosin` :: suhosin script attack alerts
   - daemon gate :: `lighttpd`, `suhosin`
 - `syslog/froxlor-auth` :: Froxlor login failures
-  - daemon gate :: `Froxlor`
+  - daemon gate :: `Froxlor`, `froxlor`
 - `syslog/phpmyadmin-syslog` :: phpMyAdmin login failures
   - daemon gate :: `phpMyAdmin`
 - `syslog/drupal-auth` :: Drupal login failures (syslog format)

@@ -5,13 +5,14 @@
 # that user via detection_var, so an account failing su repeatedly raises a
 # sighting per attempt and a sighted at the threshold, banishing nobody. The
 # sudo twin is syslog/sudo-policy. Only failures match... the success forms
-# (a bare "(to root) user on tty", or a "+" prefixed line) are left to sail
+# (a bare "(to root) user on tty", a "+" prefixed line, or FreeBSD's bare
+# "user to root on tty") are left to sail
 # past, so a normal su never trips it. See docs/rules and docs/eve.
 #
 # The pam munger joins the su one for the third pattern... the su decoder does
 # not read a PAM stack line, and pam names the target account and the tty on
 # it.
-rev: 3
+rev: 4
 msg: "[SU] authentication failure"
 severity: medium
 classtype: attempted-admin
@@ -31,6 +32,8 @@ rule_gates:
       - '^pam_unix\(su(?:-l)?:auth\): authentication failure;.*\bruser=(?<USER>\S+)'
       # the shadow-suite phrasing seen on some distros
       - '^FAILED su for \S+ by (?<USER>\S+)'
+      # FreeBSD... the same with out the BAD SU is the success
+      - '^BAD SU (?<USER>\S+) to \S+ on \S+'
   - detection_var:
       - USER
 tests:
@@ -59,7 +62,18 @@ tests:
       found: 1
       data:
         USER: "bob"
+    # FreeBSD's own
+    - message: 'Jul 12 08:15:54 host01 su[4097]: BAD SU neti to root on /dev/pts/3'
+      found: 1
+      data:
+        USER: 'neti'
+        su_by_user: 'neti'
+        su_target_user: 'root'
   negative:
+    # a successful su on FreeBSD
+    - message: 'Jul 12 08:15:55 host01 su[4098]: neti to root on /dev/pts/3'
+      found: 0
+      undefed: ["USER"]
     # a successful su, verbose form... not this rule's business
     - message: "Jul 12 08:15:53 mail01 su[4095]: (to root) neti on pts/0"
       found: 0

@@ -6,7 +6,7 @@
 # Note the fail2ban filter's warning applies here too... running this on a
 # resolver that legitimately refuses things can punish the innocent, so
 # know your named config before wiring this up.
-rev: 3
+rev: 4
 msg: "[NAMED] denied query / transfer"
 severity: medium
 classtype: attempted-recon
@@ -18,7 +18,7 @@ rule_gates:
   - mungers:
       - named
   - message_regexp:
-      - '^(?:[\w-]+: ){0,2}client(?: @\S*)? %%%%SRC%%%%#\d+(?: \([^\)]+\))?: (?:view [\w-]+: )?(?:query(?: \(cache\))?|zone transfer|bad zone transfer request: ''\S+/IN'': non-authoritative zone).* (?:denied|\(NOTAUTH\))\s*$'
+      - '^(?:[\w-]+: ){0,2}client(?: @\S*)? %%%%SRC%%%%#\d+(?: \([^\)]+\))?: (?:view [\w-]+: )?(?:query(?: \(cache\))?|zone transfer|bad zone transfer request: ''\S+/IN'': non-authoritative zone).* (?:denied(?: \([^\)]*\))?|\(NOTAUTH\))\s*$'
   - ban_var:
       - SRC
   - mark:
@@ -50,6 +50,15 @@ tests:
       found: 1
       data:
         SRC: "82.207.95.42"
+    # the reason that BIND has written behind it in newer releases
+    - message: 'Jul 12 08:15:50 mail01 named[55104]: client @0x39f7a2619c90 198.51.100.218#7279 (example.org): view external-view: query (cache) ''example.org/A/IN'' denied (allow-query-cache did not match)'
+      found: 1
+      data:
+        SRC: '198.51.100.218'
+    - message: 'Jul 12 08:15:50 mail01 named[55104]: client @0x7f4e45c07a48 192.0.2.237#55956 (example.ca): zone transfer ''example.ca/AXFR/IN'' denied (allow-transfer did not match)'
+      found: 1
+      data:
+        SRC: '192.0.2.237'
   negative:
     - message: "Jul 24 14:16:57 raid5 named[3935]: client 194.145.196.18#4795: query 'example.com/A/IN' approved"
       found: 0

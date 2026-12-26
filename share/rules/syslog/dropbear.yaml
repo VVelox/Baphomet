@@ -8,7 +8,7 @@
 # ::ffff: mapped peer, or the "Exit before auth (user 'x', N fails)" wording,
 # so those arrive with the address alone, which is what the regexps take
 # anyway... the promotion is a bonus where it lands, never the matcher.
-rev: 4
+rev: 5
 msg: "[DROPBEAR] authentication failure"
 severity: high
 classtype: brute-force
@@ -21,11 +21,13 @@ rule_gates:
   - mungers:
       - dropbear
   - message_regexp:
-      - '^[Ll]ogin attempt for nonexistent user (?:''.*'' )?from (?:::ffff:)?%%%%SRC%%%%:\d+$'
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Ll]ogin attempt for nonexistent user (?:''.*'' )?from (?:::ffff:)?%%%%SRC%%%%:\d+$'
       # a port may be left off, and is tried for first as 2001:db8::1:5543 reads as one
       # whole address too
-      - '^[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?(?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)$'
-      - '^[Ee]xit before auth \(user ''.+'', \d+ fails\): Max auth tries reached - user ''.+'' from (?:::ffff:)?%%%%SRC%%%%:\d+\s*$'
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?(?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)$'
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Ee]xit before auth \(user ''.+'', \d+ fails\): Max auth tries reached - user ''.+'' from (?:::ffff:)?%%%%SRC%%%%:\d+\s*$'
+      # newer releases have the address ahead of what the client had a say in
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Ee]xit before auth from <?(?:::ffff:)?%%%%SRC%%%%:\d+>?: (?:\(user ''.*'', \d+ fails\): )?Max auth tries reached - user ''.*''\s*$'
   - ban_var:
       - SRC
   - mark:
@@ -62,7 +64,24 @@ tests:
       found: 1
       data:
         SRC: "1.2.3.4"
+    # the newer shape, and dropbear's own pid and time left on by some journals
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: [825] Jul 10 23:57:29 Exit before auth from <203.0.113.3:52289>: (user ''root'', 10 fails): Max auth tries reached - user ''root'''
+      found: 1
+      data:
+        SRC: '203.0.113.3'
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: Exit before auth from <2001:db8::3:5228>: Max auth tries reached - user ''is invalid'''
+      found: 1
+      data:
+        SRC: '2001:db8::3'
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: [825] Jul 10 23:53:52 Bad password attempt for ''root'' from 203.0.113.3:52289'
+      found: 1
+      data:
+        SRC: '203.0.113.3'
   negative:
+    # a session that ended with no try at all, or not too many
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: Exit before auth from <203.0.113.3:52289>: Exited normally'
+      found: 0
+      undefed: ["SRC"]
     - message: "Jul 27 01:20:00 fail2ban-test dropbear[1477]: Password auth succeeded for 'neti' from 192.0.2.9:60794"
       found: 0
       undefed: ["SRC"]

@@ -20,7 +20,7 @@ rule_gates:
           count: 5
           within: 300
         - message_regexp:
-            - '^Accepted \w+ for .* from %%%%SRC%%%%'
+            - '^Accepted \S+ for .* from %%%%SRC%%%%'
           within: 60
   - detection_var: [ SRC ]
 ```

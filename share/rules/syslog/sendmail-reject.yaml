@@ -2,15 +2,15 @@
 # Matches sendmail spam/relay rejects. Based on the fail2ban
 # sendmail-reject filter in its normal mode, translated to Baphomet and
 # simplified... the extra/aggressive mode regexps are dropped. The
-# multi-line "No such user here" pair is handled via correlation... the
-# No such user line carries no host, so it defers on its queue id until
-# the from= line carrying the relay address arrives.
+# multi-line "No such user here" or "User unknown" pair is handled via
+# correlation... that line names no host, so it defers on its queue id until
+# the from= line with the relay address arrives.
 #
 # The sendmail munger reads the ruleset, the recipient, the reject text and
 # the relay's own hostname off the line. Its PROGRAM gate knows sendmail,
 # sm-mta and sm-msp-queue but not sm-acceptingconnections, so lines from that
 # ident match the rule and arrive undecorated.
-rev: 2
+rev: 3
 msg: "[SENDMAIL] spam / relay reject"
 severity: low
 classtype: misc-activity
@@ -23,15 +23,15 @@ rule_gates:
   - mungers:
       - sendmail
   - capture_regexp:
-      - regexp: '^(?<QID>\w{14,20}): from=<[^@]+@[^>]+>, size=\d+, class=\d+, nrcpts=\d+, bodytype=\w+, proto=E?SMTP, daemon=MTA, relay=\S+ \[(?:IPv6:)?%%%%SRC%%%%\]$'
+      - regexp: '^(?<QID>\w{14,20}): from=<[^@]+@[^>]+>, size=\d+, class=\d+, nrcpts=\d+,(?: bodytype=\w+,)? proto=E?SMTP, daemon=\S+, relay=(?:\S+ )?\[(?:IPv6:)?%%%%SRC%%%%\](?: \(may be forged\))?$'
         key: QID
         ttl: 300
   - message_regexp:
-      - '^(?:\w{14,20}: )?ruleset=check_rcpt, arg1=<\S+@\S+>, relay=(?:\S+ )?\[(?:IPv6:)?%%%%SRC%%%%\](?: \(may be forged\))?, reject=(?:550 5\.7\.1(?: <\S+@\S+>\.\.\.)?(?: Relaying denied\.)? (?:IP name possibly forged \[(?:\d+\.){3}\d+\]|Proper authentication required\.|IP name lookup failed \[(?:\d+\.){3}\d+\]|Fix reverse DNS for \S+)|553 5\.1\.8(?: <\S+@\S+>\.\.\.)? Domain of sender address \S+ does not exist|550 5\.[71]\.1 <\S+@\S+>\.\.\. (?:Rejected: .*|User unknown))$'
+      - '^(?:\w{14,20}: )?ruleset=check_rcpt, arg1=<\S+@\S+>, relay=(?:\S+ )?\[(?:IPv6:)?%%%%SRC%%%%\](?: \(may be forged\))?, reject=(?:550 5\.7\.1(?: <\S+@\S+>\.\.\.)?(?: Relaying denied\.)? (?:IP name possibly forged \[(?:\d+\.){3}\d+\]|Proper authentication required\.|IP name lookup failed \[(?:\d+\.){3}\d+\]|Fix reverse DNS for \S+)|[45]5[13] [45]\.1\.8(?: <\S+@\S+>\.\.\.)? Domain of sender address \S+ does not (?:exist|resolve)|550 5\.[71]\.1 <\S+@\S+>\.\.\. (?:Rejected: .*|User unknown))$'
       - '^(?:\w{14,20}: )?ruleset=check_relay(?:, arg\d+=\S*)*, relay=(?:\S+ )?\[(?:IPv6:)?%%%%SRC%%%%\](?: \(may be forged\))?, reject=421 4\.3\.2 (?:Connection rate limit exceeded\.|Too many open connections\.)$'
       - '^(?:\w{14,20}: )?rejecting commands from (?:\S* )?\[(?:IPv6:)?%%%%SRC%%%%\] due to pre-greeting traffic after \d+ seconds$'
       - '^(?:\w{14,20}: )?(?:\S+ )?\[(?:IPv6:)?%%%%SRC%%%%\]: (?i:expn|vrfy) \S+ \[rejected\]$'
-      - regexp: '^(?<QID>\w{14,20}): <[^@]+@[^>]+>\.\.\. No such user here$'
+      - regexp: '^(?<QID>\w{14,20}): <[^@]+@[^>]+>\.\.\. (?:No such user here|User unknown)$'
         key: QID
         defer: 300
   - ban_var:
@@ -105,6 +105,25 @@ tests:
       found: 1
       data:
         SRC: "95.32.23.163"
+    # a sender domain that does not resolve for now
+    - message: 'Feb 27 22:44:43 mail01 sm-mta[4012]: 56CF8Qni004012: ruleset=check_rcpt, arg1=<neti@example.com>, relay=[192.0.2.100] (may be forged), reject=451 4.1.8 Domain of sender address test@service.example.com does not resolve'
+      found: 1
+      data:
+        SRC: '192.0.2.100'
+    # the pair as sendmail words it on its own, with no bodytype, a named daemon, and a
+    # relay that has no hostname or one that does not check out
+    - messages:
+        - 'Jun 17 14:37:39 mail01 sm-mta[2794]: 55HIbcGI002794: <baduser@example.com>... User unknown'
+        - 'Jun 17 14:37:39 mail01 sm-mta[2794]: 55HIbcGI002794: from=<a@example.net>, size=108, class=0, nrcpts=0, proto=ESMTP, daemon=MTA-v4, relay=[192.0.2.45]'
+      found: 1
+      data:
+        SRC: '192.0.2.45'
+    - messages:
+        - 'Jun 17 14:37:40 mail01 sm-mta[2795]: 55HIbcGI002795: <baduser@example.com>... User unknown'
+        - 'Jun 17 14:37:40 mail01 sm-mta[2795]: 55HIbcGI002795: from=<a@example.net>, size=108, class=0, nrcpts=0, bodytype=8BITMIME, proto=ESMTP, daemon=IPv6, relay=mx.example.net [IPv6:2001:db8::45] (may be forged)'
+      found: 1
+      data:
+        SRC: '2001:db8::45'
   negative:
     # a No such user line whose queue id never gets a from= resolves to no one
     - message: "Nov  3 11:35:30 Microsoft sendmail[26254]: rA37ZTSC026250: <arhipov@domain.com>... No such user here"

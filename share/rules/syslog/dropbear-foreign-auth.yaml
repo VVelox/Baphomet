@@ -15,7 +15,7 @@
 #
 # List AHEAD of syslog/dropbear: a domestic event is vetoed here without being
 # consumed, and falls through to be counted there exactly as before.
-rev: 4
+rev: 5
 msg: "[DROPBEAR] authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -30,13 +30,15 @@ rule_gates:
       - dropbear
   - message_regexp:
       # the success... password and pubkey alike
-      - '^(?:Password|Pubkey) auth succeeded for ''(?<USER>[^'']*)''(?: with \S+ key \S+)? from (?:::ffff:)?%%%%SRC%%%%:\d+'
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?(?:Password|Pubkey) auth succeeded for ''(?<USER>[^'']*)''(?: with \S+ key \S+)? from (?:::ffff:)?%%%%SRC%%%%:\d+'
       # and everything syslog/dropbear counts, verbatim
-      - '^[Ll]ogin attempt for nonexistent user (?:''.*'' )?from (?:::ffff:)?%%%%SRC%%%%:\d+$'
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Ll]ogin attempt for nonexistent user (?:''.*'' )?from (?:::ffff:)?%%%%SRC%%%%:\d+$'
       # a port may be left off, and is tried for first as 2001:db8::1:5543 reads as one
       # whole address too
-      - '^[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?(?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)$'
-      - '^[Ee]xit before auth \(user ''.+'', \d+ fails\): Max auth tries reached - user ''.+'' from (?:::ffff:)?%%%%SRC%%%%:\d+\s*$'
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Bb]ad (?:PAM )?password attempt for .+ from (?:::ffff:)?(?:%%%%SRC%%%%:\d+|%%%%SRC%%%%)$'
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Ee]xit before auth \(user ''.+'', \d+ fails\): Max auth tries reached - user ''.+'' from (?:::ffff:)?%%%%SRC%%%%:\d+\s*$'
+      # newer releases have the address ahead of what the client had a say in
+      - '^(?:\[\d+\] \w{3} +\d+ [\d:]+ )?[Ee]xit before auth from <?(?:::ffff:)?%%%%SRC%%%%:\d+>?: (?:\(user ''.*'', \d+ fails\): )?Max auth tries reached - user ''.*''\s*$'
   - country:
       isnot:
         - "%%%country_codes{home}%%%"
@@ -116,7 +118,39 @@ tests:
       found: 1
       data:
         SRC: "203.0.113.55"
+    # the newer shape, and dropbear's own pid and time left on by some journals
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: [825] Jul 10 23:57:29 Exit before auth from <203.0.113.3:52289>: (user ''root'', 10 fails): Max auth tries reached - user ''root'''
+      geo:
+        countries:
+          "203.0.113.3": NL
+        lists:
+          home: [ US ]
+      found: 1
+      data:
+        SRC: '203.0.113.3'
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: Exit before auth from <2001:db8::3:5228>: Max auth tries reached - user ''is invalid'''
+      geo:
+        countries:
+          "2001:db8::3": NL
+        lists:
+          home: [ US ]
+      found: 1
+      data:
+        SRC: '2001:db8::3'
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: [825] Jul 10 23:53:52 Bad password attempt for ''root'' from 203.0.113.3:52289'
+      geo:
+        countries:
+          "203.0.113.3": NL
+        lists:
+          home: [ US ]
+      found: 1
+      data:
+        SRC: '203.0.113.3'
   negative:
+    # a session that ended with no try at all, or not too many
+    - message: 'Jul 10 23:57:29 mail01 dropbear[825]: Exit before auth from <203.0.113.3:52289>: Exited normally'
+      found: 0
+      undefed: ["SRC"]
     # domestic success... vetoed, falls through
     - message: "Mar 24 15:25:51 buffalo1 dropbear[4092]: Password auth succeeded for 'neti' from 198.51.100.5:5543"
       geo:

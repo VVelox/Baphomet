@@ -4,7 +4,7 @@
 # line that does, by their shared conn id. Based on the fail2ban slapd
 # filter, its maxlines/<SKIPLINES> multiline recast as a capture_regexp...
 # the ACCEPT harvests the source under the conn key, the RESULT defers on it.
-rev: 2
+rev: 3
 msg: "[SLAPD] bind failure"
 severity: high
 classtype: brute-force
@@ -13,11 +13,12 @@ rule_gates:
   - daemons:
       - slapd
   - capture_regexp:
-      - regexp: '^conn=(?<CONN>\d+) fd=\d+ ACCEPT from IP=%%%%SRC%%%%:\d{1,5} \(IP=\S+\)\s*$'
+      - regexp: '^conn=(?<CONN>\d+) fd=\d+ ACCEPT from IP=\[?%%%%SRC%%%%\]?:\d{1,5} \(IP=\S+\)\s*$'
         key: CONN
         ttl: 600
   - message_regexp:
-      - regexp: '^conn=(?<CONN>\d+) op=\d+ RESULT(?:\s(?!err)\S+=\S*)* err=49 text=[\w\s]*$'
+      # newer releases have qtime= and etime= ahead of the text=
+      - regexp: '^conn=(?<CONN>\d+) op=\d+ RESULT(?:\s(?!err)\S+=\S*)* err=49\b'
         key: CONN
         defer: 600
   - ban_var:
@@ -40,6 +41,13 @@ tests:
       found: 1
       data:
         SRC: "203.0.113.7"
+    # over IPv6, and with the times newer releases write
+    - messages:
+        - 'Jul  8 02:10:03 ldap01 slapd[1183]: conn=2049 fd=31 ACCEPT from IP=[2001:db8::7]:52001 (IP=[::]:636)'
+        - 'Jul  8 02:10:04 ldap01 slapd[1183]: conn=2049 op=0 RESULT tag=97 err=49 qtime=0.000012 etime=0.000214 text='
+      found: 1
+      data:
+        SRC: '2001:db8::7'
   negative:
     # a successful bind (err=0) resolves to no one
     - messages:
