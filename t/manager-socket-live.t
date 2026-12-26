@@ -50,6 +50,13 @@ my $banished_answer = {
 		'smtp' => { 'banned' => [],                        'expires' => {}, 'pending' => ['9.9.9.9'] },
 	},
 };
+my $accused_answer = {
+	'gallas' => {
+		'sshd' => { 'name' => 'sshd', 'accused' => { '1.2.3.4' => { 'hits' => 1 }, '5.6.7.8' => { 'hits' => 2 } } },
+		'smtp' => { 'name' => 'smtp', 'accused' => { '5.6.7.8' => { 'hits' => 2 } } },
+		'web'  => { 'error' => 'not running' },
+	},
+};
 my $status_answer = { 'pid' => 4242, 'uptime' => 5, 'gallas' => {} };
 
 # the stand-in manager runs in its own process, as the real one does, so the
@@ -78,6 +85,7 @@ if ( !$server_pid ) {
 		},
 		'commands' => {
 			'banished' => sub { return $banished_answer; },
+			'accused'  => sub { return $accused_answer; },
 			'status'   => sub { return $status_answer; },
 			'stop'     => sub { return { 'stopping' => 1, 'pid' => $$ }; },
 		},
@@ -125,6 +133,19 @@ $banished = eval { JSON::MaybeXS::decode_json( $result->stdout ) };
 is( $banished->{ip}, '9.9.9.9', '--ip pares to the one address' );
 is( $banished->{kurs}{smtp}{pending}, 1, 'and finds it pending on smtp' );
 ok( !defined( $banished->{kurs}{sshd} ), 'the kur not holding it is dropped' );
+
+# as does that of the per galla commands, less a galla that could not answer
+$result = App::Cmd::Tester->test_app( 'App::Baphomet::App', [ '--socket', $sock, 'accused', '--ip', '1.2.3.4' ] );
+is_deeply(
+	eval { JSON::MaybeXS::decode_json( $result->stdout ) },
+	{
+		'gallas' => {
+			'sshd' => { 'name'  => 'sshd', 'accused' => { '1.2.3.4' => { 'hits' => 1 } } },
+			'web'  => { 'error' => 'not running' },
+		},
+	},
+	'accused --ip drops the galla not counting it and keeps the one that could not say'
+);
 
 # a denied command... the gate refuses stop, so the CLI errors rather than
 # stopping, proving the per-command policy actually bites through the real

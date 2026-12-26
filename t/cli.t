@@ -301,4 +301,29 @@ IO::Uncompress::Gunzip::gunzip( \$raw => \$inflated ) || die( 'gunzip failed' );
 my $roundtrip = JSON::MaybeXS::decode_json($inflated);
 is_deeply( $roundtrip, $extend, '-b GZip+Base64 round-trips to the same structure' );
 
+#
+# check_rules over a group with --rules-dir, and a file from inside its dir
+#
+
+make_path( $dir . '/groups/syslog' );
+open( my $group_fh, '>', $dir . '/groups/syslog/some' ) || die($!);
+print $group_fh "syslog/good\n";
+close($group_fh);
+foreach my $rules_dir ( $dir . '/rules', $dir . '/rules/' ) {
+	$result = App::Cmd::Tester->test_app( 'App::Baphomet::App', [ 'check_rules', '--rules-dir', $rules_dir, '%syslog/some%' ] );
+	is( $result->exit_code, 0, 'check_rules --rules-dir takes a group' ) || diag( $result->error );
+	like( $result->stdout, qr/syslog\/good \.\.\. ok.*\n1 rules checked/, 'and checks its members' );
+}
+$result = App::Cmd::Tester->test_app( 'App::Baphomet::App', [ 'check_rules', '--rules-dir', $dir . '/rules', '%syslog/none%' ] );
+isnt( $result->exit_code, 0, 'a group there is none of is a error' );
+
+my $started_in = Path::Tiny->cwd;
+chdir( $dir . '/rules/syslog' ) || die($!);
+foreach my $path ( 'good.yaml', './good.yaml' ) {
+	$result = App::Cmd::Tester->test_app( 'App::Baphomet::App', [ 'check_rules', '-f', $path ] );
+	is( $result->exit_code, 0, 'check_rules -f ' . $path . ' works from inside the dir of the rule' ) || diag( $result->error );
+	like( $result->stdout, qr/^syslog\/good \.\.\. ok/, 'and has its name' );
+}
+chdir($started_in) || die($!);
+
 done_testing;

@@ -144,4 +144,56 @@ is( $tallies{broken}, 0, 'a kur the manager could not read tallies zero' );
 my %empty = App::Baphomet::App::Command::lnms_f2b_extend::_tallies_from_banished( { 'kurs' => {} } );
 is_deeply( \%empty, {}, 'no kurs, no jails' );
 
+#
+# banned networks, and what could not say, under --ip
+#
+
+$pared = App::Baphomet::App::Command::banished::_pare_to_ip(
+	{
+		'kurs' => {
+			'sshd' => {
+				'banned'       => ['203.0.113.9'],
+				'expires'      => { '203.0.113.9' => 0 },
+				'banned_cidr'  => [ '192.0.2.0/24', '198.51.100.0/24', '192.0.0.0/16' ],
+				'cidr_expires' => { '192.0.2.0/24' => 1784070000, '198.51.100.0/24' => 5, '192.0.0.0/16' => 0 },
+				'pending_cidr' => [ '192.0.2.0/25', '198.51.100.0/25' ],
+			},
+			'v6'   => { 'banned' => [], 'expires' => {}, 'banned_cidr' => ['2001:db8::/64'], 'cidr_expires' => {} },
+			'smtp' => { 'error'  => 'not running' },
+			'ftp'  => { 'banned' => [], 'expires' => {}, 'pending_error' => 'timed out' },
+			'web'  => {
+				'fan_out' => [ 'nginx', 'apache', 'caddy' ],
+				'members' => {
+					'nginx'  => { 'banned' => [], 'banned_cidr' => ['192.0.2.0/24'], 'cidr_expires' => { '192.0.2.0/24' => 7 } },
+					'apache' => { 'error'  => 'not among the banned lists' },
+					'caddy'  => { 'banned' => [], 'banned_cidr' => ['198.51.100.0/24'], 'cidr_expires' => {} },
+				},
+			},
+		},
+	},
+	'192.0.2.7'
+);
+is_deeply(
+	$pared,
+	{
+		'ip'   => '192.0.2.7',
+		'kurs' => {
+			'sshd' => {
+				'banned_cidr'  => [ '192.0.2.0/24', '192.0.0.0/16' ],
+				'cidr_expires' => { '192.0.2.0/24' => 1784070000, '192.0.0.0/16' => 0 },
+				'pending_cidr' => ['192.0.2.0/25'],
+			},
+			'smtp' => { 'error'         => 'not running' },
+			'ftp'  => { 'pending_error' => 'timed out' },
+			'web'  => {
+				'members' => {
+					'nginx'  => { 'banned_cidr' => ['192.0.2.0/24'], 'cidr_expires' => { '192.0.2.0/24' => 7 } },
+					'apache' => { 'error' => 'not among the banned lists' },
+				},
+			},
+		},
+	},
+	'a IP is held by the networks it is in, and a kur or member that could not say is kept'
+);
+
 done_testing;

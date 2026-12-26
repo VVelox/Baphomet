@@ -296,4 +296,33 @@ foreach my $broken (
 	cmp_ok( $broken_results->{fail}, '>', 0, 'a typo in ' . $broken->{desc} . ' fails the tests' );
 }
 
+#
+# the counts are of entries, however much is wrong with one
+#
+
+my $bare_line = line( event => 'fail', ip => '192.0.2.1' );
+my $counted   = results_for(
+	rule_gates => [$ban_gate],
+	tests      => {
+		positive => [
+			{ message => $bare_line, nope => 1, neither => 1, nor => 1 },
+			{ message => $bare_line },
+			{
+				message        => $bare_line,
+				marks_expected => [ { name => 'a', key => 'x' }, { name => 'b', key => 'x' } ],
+			},
+		],
+		negative => [ { message => line( event => 'other', ip => '192.0.2.1' ) } ],
+	},
+);
+is( $counted->{pass}, 2, 'two of four entries pass' );
+is( $counted->{fail}, 2, 'and two fail, for five reasons' );
+is( scalar( @{ $counted->{failures} } ), 5, 'each of which is said' );
+
+my $misshapen = results_for(
+	rule_gates => [$ban_gate],
+	tests      => { positiv => [ { message => $bare_line } ], negative => { message => $bare_line } },
+);
+is( $misshapen->{fail}, 2, 'a section that is not one, or not a array, fails as one' );
+
 done_testing;

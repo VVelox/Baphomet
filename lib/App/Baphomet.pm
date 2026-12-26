@@ -16,7 +16,10 @@ use IO::Select                                       ();
 use IO::Socket::UNIX                                 ();
 use JSON::MaybeXS                                    ();
 use Path::Tiny                                       qw( path );
-use App::Baphomet::Config       qw( load_config check_kur_def kur_split read_digest_key watcher_rules );
+use App::Baphomet::ClayTablet                        ();
+use App::Baphomet::Config
+	qw( load_config check_kur_def kur_split read_digest_key resolve_active_time resolve_asn_lists resolve_country_codes resolve_namtar_lists resolve_rule_config watcher_is_journal watcher_rules );
+use App::Baphomet::Gate         qw( bind_rule_gates );
 use App::Baphomet::Gate::digest qw( digest_of );
 use App::Baphomet::Rules        ();
 use App::Baphomet::LogDrek      qw( log_drek );
@@ -90,9 +93,14 @@ it will die.
         Default :: /usr/local/etc/baphomet/config.toml
 
 Every kur def is checked and every rule referenced by a watcher is loaded,
-compiled, and has its embedded tests ran, so a broken config or rule is
-fatal here rather than something the gallas trip over one by one after
-being spawned.
+compiled, has its embedded tests ran, and is bound for that watcher as its
+galla will bind it, so a broken config or rule is fatal here rather than
+something the gallas trip over one by one after being spawned. That takes in
+the lists, windows, and munger sets a rule names, the groups a C<rule_config>
+does, the C<digest_key>, and the tablet backend and the Perl module it needs.
+
+What the gallas are left to find is a tablet store that can not be reached or
+written to, as one that is down now may be up by the time a galla is respawned.
 
 =cut
 
@@ -182,6 +190,23 @@ sub new {
 		$self->warn;
 	}
 
+	# every galla reads the digest_key and loads the tablet backend at its
+	# start and dies with out them, so one that will not is found here. the key
+	# is not kept, the digest command reading it afresh. nor is the store
+	# opened, as one that is down now may be up by the time a galla is respawned
+	my $digest_key;
+	try {
+		if ( defined( $self->{digest_key} ) ) {
+			$digest_key = read_digest_key( $self->{digest_key} );
+		}
+		App::Baphomet::ClayTablet::load_backend( ( $config->{ClayTablet} // {} )->{backend} );
+	} catch ($caught) {
+		$self->{perror}      = 1;
+		$self->{error}       = 1;
+		$self->{errorString} = $caught;
+		$self->warn;
+	}
+
 	# check every kur def and load every referenced rule now, so a broken
 	# config fails here instead of after the gallas have been spawned
 	my $rules;
@@ -209,13 +234,43 @@ sub new {
 			$self->warn;
 		}
 
-		my ( undef, $watchers ) = kur_split($def);
+		my ( $kur_settings, $watchers ) = kur_split($def);
 		foreach my $watcher_name ( sort( keys( %{$watchers} ) ) ) {
+			my $watcher = $watchers->{$watcher_name};
+			my $parser  = $watcher->{parser} // ( watcher_is_journal($watcher) ? 'journal' : 'syslog' );
+
+			# a rule_config may name a group as well, and one that is not there
+			# would have the override it was for quietly not apply
+			try {
+				resolve_rule_config( $kur_settings, $watcher, sub { return $rules->group_members( $_[0] ); } );
+			} catch ($caught) {
+				$self->{perror} = 1;
+				$self->{error}  = 3;
+				$self->{errorString}
+					= 'Failed to resolve the rule_config of the watcher "'
+					. $watcher_name
+					. '" of the kur "'
+					. $name . '"... '
+					. $caught;
+				$self->warn;
+			} ## end catch ($caught)
+
+			# what of the config the gates of the watcher's rules are bound
+			# over, as the galla has it
+			my %gate_context = (
+				'country_codes'    => resolve_country_codes( $config, $kur_settings, $watcher ),
+				'asn_lists'        => resolve_asn_lists( $config, $kur_settings, $watcher ),
+				'namtar_lists'     => resolve_namtar_lists( $config, $kur_settings, $watcher ),
+				'active_time'      => resolve_active_time( $config, $kur_settings, $watcher ),
+				'digest_key'       => $digest_key,
+				'banished_history' => $config->{banished_history},
+			);
+
 			# %group% references expand here the same as in the galla, so a
 			# bad group fails the preflight too instead of only at spawn
 			my @rule_names;
 			try {
-				@rule_names = $rules->expand_rules( watcher_rules( $watchers->{$watcher_name} ) );
+				@rule_names = $rules->expand_rules( watcher_rules($watcher) );
 			} catch ($caught) {
 				$self->{perror} = 1;
 				$self->{error}  = 3;
@@ -228,8 +283,9 @@ sub new {
 				$self->warn;
 			} ## end catch ($caught)
 			foreach my $rule (@rule_names) {
+				my $loaded;
 				try {
-					$rules->load($rule);
+					$loaded = $rules->load($rule);
 				} catch ($caught) {
 					$self->{perror} = 1;
 					$self->{error}  = 3;
@@ -243,6 +299,40 @@ sub new {
 						. $caught;
 					$self->warn;
 				} ## end catch ($caught)
+
+				# the rest of what a gate needs only a running galla has, the
+				# marks and the lookups say. binding asks none of it, just that
+				# it is there, so a stand in does
+				foreach my $need ( map { $_->needs } @{ $loaded->rule_gates } ) {
+					if ( !exists( $gate_context{$need} ) ) {
+						$gate_context{$need} = sub { return undef; };
+					}
+				}
+
+				my $where
+					= 'The rule "' . $rule . '" of the watcher "' . $watcher_name . '" of the kur "' . $name . '"';
+				try {
+					# check_kur_def vets this for a rule named outright, but not
+					# for one out of a group
+					my ($rule_type) = split( /\//, $rule );
+					if ( !App::Baphomet::Rules::type_accepts_parser( $rule_type, $parser ) ) {
+						die(      $where
+								. ' is of the type "'
+								. $rule_type
+								. '", whose lines the parser "'
+								. $parser
+								. '" does not produce' );
+					}
+					bind_rule_gates( $loaded->rule_gates, \%gate_context, $where );
+					foreach my $gate ( grep { $_->{type} eq 'mungers' } @{ $loaded->rule_gates } ) {
+						$gate->processor;
+					}
+				} catch ($caught) {
+					$self->{perror}      = 1;
+					$self->{error}       = 3;
+					$self->{errorString} = $caught;
+					$self->warn;
+				}
 			} ## end foreach my $rule (@rule_names)
 		} ## end foreach my $watcher_name ( sort( keys( %{$watchers...})))
 
@@ -476,15 +566,23 @@ The result is a kurs hash keyed by kur, each entry...
     - expires :: Keyed by IP, when each is released, epoch, 0 meaning
           never.
 
-    - fan_out :: In place of banned and expires for a gate holding no
-          list of its own, its member kurs.
+    - banned_cidr :: The networks Ereshkigal holds for it.
 
-    - members :: Alongside fan_out, each member's own banned and expires,
-          or error.
+    - cidr_expires :: The same as expires, keyed by network.
 
-    - pending :: The galla's bans not yet heard by Ereshkigal.
+    - fan_out :: In place of the above for a gate holding no list of its
+          own, its member kurs.
 
-    - error :: In place of the above where Ereshkigal could not say.
+    - members :: Alongside fan_out, the same four for each member, or error.
+
+    - pending :: The IPs the galla banished that Ereshkigal has not yet
+          heard.
+
+    - pending_cidr :: The networks likewise.
+
+    - pending_error :: In place of those two where the galla could not say.
+
+    - error :: In place of what Ereshkigal holds where it could not say.
 
 =head3 digest
 
@@ -913,7 +1011,15 @@ sub _poe_galla_reaped {
 		$entry->{pid}   = undef;
 	}
 
-	log_drek( 'info', 'galla "' . $name . '" PID ' . $pid . ' exited with ' . ( $exit >> 8 ) );
+	# the low bits are the signal when one killed it, and the exit code above
+	# them is then 0, which would have a crash read as a clean exit
+	my $signal = $exit & 127;
+	log_drek( 'info',
+			  'galla "'
+			. $name
+			. '" PID '
+			. $pid
+			. ( $signal ? ' was killed by signal ' . $signal : ' exited with ' . ( $exit >> 8 ) ) );
 
 	if ( $self->{shutting_down} ) {
 		# the last child reaped leaves the stop_escalate alarm as the one
@@ -1704,38 +1810,66 @@ sub _banished_kurs {
 	return @kurs;
 } ## end sub _banished_kurs
 
-# one kur's held entry from Ereshkigal's banned lists... its own banned and
-# expires when Ereshkigal holds a list for it, else, being a fan_out gate with
-# no list of its own, its member list with each member's holdings. blocking,
-# but only against Ereshkigal, and only the gates cost a second call.
+# what one of Ereshkigal's banned lists says is held, less what it keeps there
+# for its own sake.
+#
+# args:
+#   $list :: the hash ref Ereshkigal answered for the kur... banned (array ref
+#            of IPs), expires (hash ref of IP to epoch, 0 meaning never),
+#            banned_cidr and cidr_expires, the same of networks, and others,
+#            or just error for a kur that did not answer
+#
+# returns:
+#   a hash ref of those four, any the list has not left out, or of error alone
+#
+# example:
+#   _held_of( { 'banned' => [], 'expires' => {}, 'banned_cidr' => ['192.0.2.0/24'],
+#       'cidr_expires' => { '192.0.2.0/24' => 0 }, 'unban_retries' => 0 } );
+#   # the same with out unban_retries
+#   _held_of( { 'error' => 'not running' } );    # { 'error' => 'not running' }
+sub _held_of {
+	my ($list) = @_;
+
+	if ( defined( $list->{error} ) ) {
+		return { 'error' => $list->{error} };
+	}
+
+	my @there = grep { defined( $list->{$_} ) } ( 'banned', 'expires', 'banned_cidr', 'cidr_expires' );
+
+	return { map { $_ => $list->{$_} } @there };
+} ## end sub _held_of
+
+# one kur's held entry from Ereshkigal's banned lists... what it holds when
+# Ereshkigal has a list for it, else, being a fan_out gate with no list of its
+# own, its member list with each member's holdings. blocking, but only against
+# Ereshkigal, and only the gates cost a second call.
 #
 # args:
 #   $ereshkigal :: the authenticated client from _ereshkigal_client, used
 #                  for a status_kur call on a kur with no held list
 #   $held       :: hash ref of Ereshkigal's banned lists, keyed by kur, each
-#                  with banned (array ref of IPs) and expires (hash ref of IP
-#                  to epoch, 0 meaning never)
+#                  as _held_of takes it
 #   $kur        :: the kur name to build the entry for
 #
 # returns:
 #   a hash ref, one of...
-#     { banned => [...], expires => {...} } for a kur with a held list
+#     { banned => [...], expires => {...}, banned_cidr => [...],
+#       cidr_expires => {...} } for a kur with a held list
 #     { fan_out => [ member names ], members => { name => entry } } for a
-#       fan_out gate, each member entry banned and expires, or error when
-#       it is not among the held lists
-#     { error => '...' } when status_kur failed or the kur is neither
+#       fan_out gate, each member entry those four, or error when it did not
+#       answer or is not among the held lists
+#     { error => '...' } when the kur did not answer, status_kur failed, or
+#       the kur is neither
 #
 # example:
 #   my $entry = $self->_banished_kur_entry( $client, $held, 'sshd' );
-#   # { 'banned' => ['192.0.2.7'], 'expires' => { '192.0.2.7' => 1763300000 } }
+#   # { 'banned' => ['192.0.2.7'], 'expires' => { '192.0.2.7' => 1763300000 },
+#   #   'banned_cidr' => [], 'cidr_expires' => {} }
 sub _banished_kur_entry {
 	my ( $self, $ereshkigal, $held, $kur ) = @_;
 
 	if ( defined( $held->{$kur} ) ) {
-		return {
-			'banned'  => $held->{$kur}{banned},
-			'expires' => $held->{$kur}{expires},
-		};
+		return _held_of( $held->{$kur} );
 	}
 
 	my $kur_status;
@@ -1754,8 +1888,8 @@ sub _banished_kur_entry {
 	foreach my $member ( @{ $kur_status->{fan_out} } ) {
 		$members->{$member}
 			= defined( $held->{$member} )
-			? { 'banned' => $held->{$member}{banned}, 'expires' => $held->{$member}{expires} }
-			: { 'error'  => 'not among the banned lists' };
+			? _held_of( $held->{$member} )
+			: { 'error' => 'not among the banned lists' };
 	}
 
 	return {
@@ -1771,24 +1905,32 @@ sub _banished_kur_entry {
 #   $result :: the banished reply being built, { kurs => { name => entry } }
 #   $name   :: the galla's name, which is its kur's
 #   $status :: the galla's answer to status, a hash ref whose pending_bans
-#              array ref of IPs is folded
+#              array ref of IPs and pending_cidr_bans array ref of networks
+#              are folded
 #
 # returns:
 #   nothing. $result->{kurs}{$name} gains pending, the pending_bans array
-#   ref. a status with no pending_bans list, or a kur with no entry in the
-#   reply, adds nothing
+#   ref, and pending_cidr, the pending_cidr_bans one. a list the status does
+#   not have, or a kur with no entry in the reply, adds nothing
 #
 # example:
-#   _banished_merge_pending( $result, 'sshd', { 'pending_bans' => ['192.0.2.7'] } );
-#   # $result->{kurs}{sshd}{pending} is now ['192.0.2.7']
+#   _banished_merge_pending( $result, 'sshd',
+#       { 'pending_bans' => ['192.0.2.7'], 'pending_cidr_bans' => ['198.51.100.0/24'] } );
+#   # $result->{kurs}{sshd}{pending} is now ['192.0.2.7'], and
+#   # $result->{kurs}{sshd}{pending_cidr} is now ['198.51.100.0/24']
 sub _banished_merge_pending {
 	my ( $result, $name, $status ) = @_;
 
-	if (   is_plain_hashref($status)
-		&& is_plain_arrayref( $status->{pending_bans} )
-		&& defined( $result->{kurs}{$name} ) )
-	{
-		$result->{kurs}{$name}{pending} = $status->{pending_bans};
+	my $entry = $result->{kurs}{$name};
+	if ( !is_plain_hashref($status) || !defined($entry) ) {
+		return;
+	}
+
+	if ( is_plain_arrayref( $status->{pending_bans} ) ) {
+		$entry->{pending} = $status->{pending_bans};
+	}
+	if ( is_plain_arrayref( $status->{pending_cidr_bans} ) ) {
+		$entry->{pending_cidr} = $status->{pending_cidr_bans};
 	}
 
 	return;
@@ -1808,7 +1950,8 @@ sub _banished_merge_pending {
 #
 # returns:
 #   a hash ref of kurs, keyed by kur, each as _banished_kur_entry returns
-#   plus pending where the galla has any. it is returned when answered in
+#   plus pending and pending_cidr as the galla has them, or pending_error,
+#   why it could not say. it is returned when answered in
 #   place, else undef with the reply sent through $ctx. when Ereshkigal can
 #   not be asked, the error goes through $ctx and undef is returned, or with
 #   out a $ctx it dies. dies too on a args.name not among the fed kurs
@@ -1816,7 +1959,8 @@ sub _banished_merge_pending {
 # example:
 #   my $reply = $self->_cmd_banished( { 'args' => { 'name' => 'sshd' } }, undef );
 #   # { 'kurs' => { 'sshd' => { 'banned' => ['192.0.2.7'], 'expires' => { '192.0.2.7' => 0 },
-#   #                           'pending' => ['198.51.100.9'] } } }
+#   #                           'banned_cidr' => [], 'cidr_expires' => {},
+#   #                           'pending' => ['198.51.100.9'], 'pending_cidr' => [] } } }
 sub _cmd_banished {
 	my ( $self, $request, $ctx ) = @_;
 
@@ -1846,16 +1990,26 @@ sub _cmd_banished {
 	}
 
 	# the pending bans ride the async galla fan-out... only the running gallas
-	# among the fed kurs are asked, the recidive kur has none, and a galla
-	# that does not answer simply adds no pending
-	my @running = grep { defined( $self->{gallas}{$_} ) && defined( $self->{gallas}{$_}{pid} ) } @kurs;
+	# among the fed kurs are asked, the recidive kur having none. a galla that
+	# is not running or does not answer may well have bans pending, so its kur
+	# says it could not be asked and does not just show none
+	my @running;
+	foreach my $kur ( grep { defined( $self->{gallas}{$_} ) } @kurs ) {
+		if ( defined( $self->{gallas}{$kur}{pid} ) ) {
+			push( @running, $kur );
+		} else {
+			$result->{kurs}{$kur}{pending_error} = 'not running';
+		}
+	}
 
 	return $self->_galla_ask(
 		\@running,
 		'status', $ctx,
 		sub {
 			my ( $name, $galla_status, $error ) = @_;
-			if ( !defined($error) ) {
+			if ( defined($error) ) {
+				$result->{kurs}{$name}{pending_error} = $error;
+			} else {
 				_banished_merge_pending( $result, $name, $galla_status );
 			}
 			return;
@@ -1871,7 +2025,9 @@ are considered fatal.
 
 =head2 1, configLoadFailed
 
-Failed to read or parse the config file.
+Failed to read or parse the config file, the C<digest_key> it names could not
+be read, there is no tablet backend of the name it gives, or the Perl module
+that backend needs is not installed.
 
 =head2 2, invalidKurDef
 
@@ -1880,7 +2036,10 @@ A kur def in the config is invalid. See L<App::Baphomet::Config>.
 =head2 3, rulesLoadFailed
 
 Failed to load a rule referenced by a watcher... no such rule, unparsable,
-uncompilable, or its embedded tests failing.
+uncompilable, or its embedded tests failing. Or one that loaded can not be used
+by the watcher... its parser makes no lines for it, or the rule names a list,
+window, or munger set there is none of. Or a C<rule_config> names a group there
+is none of.
 
 =head2 4, runBaseDirError
 

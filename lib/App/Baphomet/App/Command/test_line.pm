@@ -113,7 +113,7 @@ sub execute {
 		my $dir;
 		( $dir, $name ) = App::Baphomet::Rules::rule_from_path( $opt->file );
 		if ( !defined($name) ) {
-			die( 'The rule file "' . $opt->file . "\" is not a file\n" );
+			die( 'The rule file "' . $opt->file . "\" is not a file under a type dir, such as syslog\n" );
 		}
 		$rules = App::Baphomet::Rules->new( 'rules_dir' => $dir, 'shipped' => 0 );
 	} elsif ( defined( $opt->rules_dir ) ) {

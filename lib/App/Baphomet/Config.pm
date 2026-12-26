@@ -1079,7 +1079,7 @@ sub check_kur_def {
 
 	my $settings_error = _settings_error( $settings, \%kur_setting_keys );
 	if ( defined($settings_error) ) {
-		die( 'The kur "' . $name . '" has ' . $settings_error );
+		die( 'The kur "' . $name . '" has a bad setting... ' . $settings_error );
 	}
 
 	if ( defined( $settings->{ignore_ips} ) ) {
@@ -1113,7 +1113,7 @@ sub check_kur_def {
 
 		my $watcher_settings_error = _settings_error( $watcher, \%watcher_setting_keys );
 		if ( defined($watcher_settings_error) ) {
-			die( $where . 'has ' . $watcher_settings_error );
+			die( $where . 'has a bad setting... ' . $watcher_settings_error );
 		}
 
 		# a watcher follows either a log, one or more files, or the
@@ -1752,12 +1752,12 @@ sub _authed_list_error {
 #                    %kur_setting_keys when not a hash
 #
 # returns:
-#   undef when every setting is usable, else a error string worded to follow
-#   "has ", such as 'the unknown setting "maxscore"'
+#   undef when every setting is usable, else a error string that is a clause
+#   of its own, such as '"maxscore" is not a known setting'
 #
 # example:
 #   my $error = _settings_error( $watcher, \%watcher_setting_keys );
-#   die( $where . 'has ' . $error ) if defined($error);
+#   die( $where . 'has a bad setting... ' . $error ) if defined($error);
 sub _settings_error {
 	my ( $settings, $allowed_keys ) = @_;
 
@@ -1766,7 +1766,7 @@ sub _settings_error {
 	}
 	foreach my $key ( keys( %{$settings} ) ) {
 		if ( !$allowed_keys->{$key} ) {
-			return 'the unknown setting "' . $key . '"';
+			return '"' . $key . '" is not a known setting';
 		}
 	}
 
@@ -1826,9 +1826,8 @@ sub _settings_error {
 #              undef for one left unset
 #
 # returns:
-#   undef when $usedns is unset or a valid mode, else a error string worded
-#   to follow "has ", 'a usedns that is not one of no, resolve_ban, or
-#   resolve_seen'
+#   undef when $usedns is unset or a valid mode, else the error string,
+#   'usedns is not one of no, resolve_ban, or resolve_seen'
 #
 # example:
 #   my $error = _usedns_error('yes');            # the error string
@@ -1840,7 +1839,7 @@ sub _usedns_error {
 		return undef;
 	}
 	if ( ref($usedns) ne '' || $usedns !~ /^(?:no|resolve_ban|resolve_seen)$/ ) {
-		return 'a usedns that is not one of no, resolve_ban, or resolve_seen';
+		return 'usedns is not one of no, resolve_ban, or resolve_seen';
 	}
 
 	return undef;
@@ -2424,7 +2423,7 @@ sub _rule_config_error {
 		# of those, so only max_score/find_time/ban_time ever reach it
 		my $times_error = _times_error($override);
 		if ( defined($times_error) ) {
-			return $where . ' rule "' . $rule_name . '" has ' . $times_error;
+			return $where . ' rule "' . $rule_name . '" ' . $times_error;
 		}
 		if (
 			defined( $override->{weight} )
@@ -2462,14 +2461,14 @@ sub _rule_config_error {
 #                1..32, ban_subnet_v6 one of 1..128, times in seconds
 #
 # returns:
-#   undef when every one present is usable, else a error string worded to
-#   follow "has ", such as 'a find_time, "soon", that is not a positive int
-#   of seconds'
+#   undef when every one present is usable, else a error string that is a
+#   clause of its own, such as 'find_time, "soon", is not a positive int of
+#   seconds'
 #
 # example:
 #   my $error = _times_error( { 'max_score' => 5, 'ban_subnet_v4' => 24 } );    # undef
 #   my $error = _times_error( { 'ban_subnet_v6' => 129 } );
-#   # 'a ban_subnet_v6, "129", that is not a prefix length of 1..128'
+#   # 'ban_subnet_v6, "129", is not a prefix length of 1..128'
 sub _times_error {
 	my ($settings) = @_;
 
@@ -2489,7 +2488,7 @@ sub _times_error {
 		}
 		my $valid = $kind eq 'positive' ? is_positive_int($value) : is_non_negative_int($value);
 		if ( !$valid ) {
-			return 'a ' . $key . ', "' . $value . '", that is not ' . $what;
+			return $key . ', "' . $value . '", is not ' . $what;
 		}
 	} ## end foreach my $int_setting (@int_settings)
 
@@ -2499,7 +2498,7 @@ sub _times_error {
 		my ( $key, $bits ) = @{$prefix_setting};
 		my $value = $settings->{$key};
 		if ( defined($value) && !( is_non_negative_int($value) && $value >= 1 && $value <= $bits ) ) {
-			return 'a ' . $key . ', "' . $value . '", that is not a prefix length of 1..' . $bits;
+			return $key . ', "' . $value . '", is not a prefix length of 1..' . $bits;
 		}
 	}
 

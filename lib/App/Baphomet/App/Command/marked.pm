@@ -35,7 +35,8 @@ their expiries and any stored value.
 
 With no args every galla is asked, with a galla name just that one, and
 C<--name> pares each galla down to that one mark, dropping gallas not
-holding it. The manager must be running.
+holding it. One that could not answer is
+shown with its C<error>. The manager must be running.
 
 =head1 METHODS
 

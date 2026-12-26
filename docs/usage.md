@@ -100,7 +100,7 @@ baphomet watching sshd
 baphomet banished
 baphomet banished sshd
 
-# which kurs hold a IP
+# which kurs hold a IP, on its own or by a network it is in
 baphomet banished --ip 1.2.3.4
 
 # the hash a rule's digest gate makes of a name, to find it in what
@@ -113,6 +113,9 @@ baphomet ledger
 baphomet ledger sshd --since 7d
 baphomet ledger --ip 1.2.3.4 --tail 20
 ```
+
+With `--ip` or `--name` what does not have it is left out, but a galla or kur
+that could not be asked is still shown with its error, as it may well have it.
 
 Every one of these rides the one manager socket... the CLI never reaches
 around the manager to Ereshkigal, the manager does that itself. So
@@ -165,6 +168,9 @@ baphomet check_rules
 
 # just one, from a rules dir being worked on in a checkout
 baphomet check_rules --rules-dir ./share/rules syslog/sshd
+
+# every rule of a group, found in the groups dir beside the rules one
+baphomet check_rules --rules-dir ./share/rules %syslog/foreign-auth%
 
 # a rule file by path, resolving nothing... repeatable
 baphomet check_rules -f ./share/rules/syslog/sshd.yaml

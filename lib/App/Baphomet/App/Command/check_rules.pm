@@ -8,6 +8,7 @@ use Ref::Util qw( is_plain_arrayref is_plain_hashref );
 use App::Baphomet::App -command;
 use App::Baphomet::Config qw( load_config );
 use App::Baphomet::Rules  ();
+use Path::Tiny            qw( path );
 
 =head1 NAME
 
@@ -26,6 +27,7 @@ our $VERSION = '0.0.1';
     baphomet check_rules
     baphomet check_rules syslog/sshd
     baphomet check_rules --rules-dir ./share/rules syslog/sshd
+    baphomet check_rules --rules-dir ./share/rules %syslog/foreign-auth%
     baphomet check_rules --file ./share/rules/syslog/sshd.yaml
     baphomet check_rules -v syslog/sshd
 
@@ -40,8 +42,8 @@ is non-zero when any rule failed to load or failed a test.
 With out C<--rules-dir> or C<--file> the rules resolve as at run time...
 the config's override dir first, then the shipped rules, which in a
 source checkout is the installed copy and not the tree. C<--rules-dir>
-checks one dir in isolation, and C<--file> checks a path outright with
-nothing resolved. Reads the rule files directly, so the manager need not
+checks one dir in isolation, a C<%group%> being looked for in the C<groups>
+dir beside it, and C<--file> checks a path outright with nothing resolved. Reads the rule files directly, so the manager need not
 be running.
 
 =head1 METHODS
@@ -92,7 +94,7 @@ sub execute {
 	foreach my $path ( @{ $opt->file || [] } ) {
 		my ( $dir, $name ) = App::Baphomet::Rules::rule_from_path($path);
 		if ( !defined($name) ) {
-			die( 'The rule file "' . $path . "\" is not a file\n" );
+			die( 'The rule file "' . $path . "\" is not a file under a type dir, such as syslog\n" );
 		}
 		push(
 			@todo,
@@ -110,8 +112,10 @@ sub execute {
 	# the host, the config's nor an installed share dir, --file still works.
 	#
 	# An explicit --rules-dir means "check exactly this dir", so the shipped
-	# rules are left out; with out it the config's override dir is searched
-	# ahead of the shipped rules, just as at run time.
+	# rules are left out, and a group is looked for in the groups dir beside it,
+	# which is where the groups are for the shipped rules and by default for a
+	# site's own; with out it the config's override dir is searched ahead of the
+	# shipped rules, just as at run time.
 	#
 	# A named arg may be a %group%, which expands to its members... with no
 	# args, and no --file to stand in for them, the whole shipped-plus-override
@@ -121,13 +125,18 @@ sub execute {
 		my $rules;
 		my $isolated = 0;
 		if ( defined( $opt->rules_dir ) ) {
-			$rules    = App::Baphomet::Rules->new( 'rules_dir' => $opt->rules_dir, 'shipped' => 0 );
+			$rules = App::Baphomet::Rules->new(
+				'rules_dir'  => $opt->rules_dir,
+				'groups_dir' => path( $opt->rules_dir )->sibling('groups')->stringify,
+				'shipped'    => 0
+			);
 			$isolated = 1;
 		} else {
 			my $config = load_config( $opt->config );
-			$rules
-				= App::Baphomet::Rules->new( 'rules_dir' => $config->{rules_dir},
-					'groups_dir' => $config->{groups_dir} );
+			$rules = App::Baphomet::Rules->new(
+				'rules_dir'  => $config->{rules_dir},
+				'groups_dir' => $config->{groups_dir}
+			);
 		}
 		@names = @names ? $rules->expand_rules(@names) : $rules->rule_names;
 		push( @todo, map { { 'name' => $_, 'rules' => $rules, 'isolated' => $isolated } } @names );

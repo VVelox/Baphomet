@@ -282,11 +282,18 @@ Args...
 
 - `name` :: one kur instead of every fed kur, optional... refused for a kur this Baphomet does not feed
 
-The result is a `kurs` hash keyed by kur. Each entry is Ereshkigal's
-holdings for it... `banned` and `expires`... or, for a gate holding no
-list of its own, its `fan_out` member list and `members`, each member's
-own `banned` and `expires`... or `error`. The galla's still-pending
-bans ride in beside them as `pending`.
+The result is a `kurs` hash keyed by kur, each entry...
+
+- `banned` :: the IPs Ereshkigal holds for it
+- `expires` :: when each is released, epoch, keyed by IP, 0 meaning never
+- `banned_cidr` :: the networks it holds
+- `cidr_expires` :: when each of those is released, keyed by network
+- `fan_out` :: in place of the above for a gate holding no list of its own, its member kurs
+- `members` :: beside `fan_out`, the first four for each member, or its `error`
+- `pending` :: the IPs the galla banished that Ereshkigal has not yet heard
+- `pending_cidr` :: the networks likewise
+- `pending_error` :: in place of those two when the galla could not be asked
+- `error` :: in place of what Ereshkigal holds when it could not say
 
 ### digest
 

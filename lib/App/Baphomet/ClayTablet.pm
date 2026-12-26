@@ -80,20 +80,8 @@ sub new {
 		$config = {};
 	}
 
-	my $backend_name = $config->{backend} // 'file';
-	if ( ref($backend_name) ne '' || $backend_name !~ /^[A-Za-z][A-Za-z0-9]*$/ ) {
-		die(      'ClayTablet backend "'
-				. ( $backend_name // 'undef' )
-				. '" is not a plain backend name matching /^[A-Za-z][A-Za-z0-9]*$/' );
-	}
-
-	# an all-lowercase name is ucfirst'd (file -> File), but a name already
-	# carrying capitals is taken as chiseled, so a third-party CamelCase
-	# backend like SQLite stays reachable
-	my $backend_class
-		= 'App::Baphomet::ClayTablet::' . ( $backend_name =~ /[A-Z]/ ? $backend_name : ucfirst($backend_name) );
-	eval "require $backend_class; 1;"    ## no critic (ProhibitStringyEval)
-		or die( 'ClayTablet could not load the backend "' . $backend_name . '" (' . $backend_class . ')... ' . $@ );
+	my $backend_name  = $config->{backend} // 'file';
+	my $backend_class = load_backend($backend_name);
 
 	my $options = is_plain_hashref( $config->{options} ) ? $config->{options} : {};
 
@@ -111,6 +99,45 @@ sub new {
 
 	return $self;
 } ## end sub new
+
+=head2 load_backend
+
+Loads the backend of a name and returns its class. Takes the name, C<file>
+when undef. Dies on one that is not a plain name or that will not load. A
+backend built on a module that may not be installed has a class method,
+C<load_needs>, which loads it or dies, and that is called as well. The manager
+asks this at its start, so either is found before a galla is spawned. It opens
+no store. A plain function, not a method.
+
+    my $class = App::Baphomet::ClayTablet::load_backend('redis');
+    # App::Baphomet::ClayTablet::Redis
+
+=cut
+
+sub load_backend {
+	my ($backend_name) = @_;
+
+	$backend_name //= 'file';
+	if ( ref($backend_name) ne '' || $backend_name !~ /^[A-Za-z][A-Za-z0-9]*$/ ) {
+		die(      'ClayTablet backend "'
+				. $backend_name
+				. '" is not a plain backend name matching /^[A-Za-z][A-Za-z0-9]*$/' );
+	}
+
+	# an all-lowercase name is ucfirst'd (file -> File), but a name already
+	# carrying capitals is taken as chiseled, so a third-party CamelCase
+	# backend like SQLite stays reachable
+	my $backend_class
+		= 'App::Baphomet::ClayTablet::' . ( $backend_name =~ /[A-Z]/ ? $backend_name : ucfirst($backend_name) );
+	eval "require $backend_class; 1;"    ## no critic (ProhibitStringyEval)
+		or die( 'ClayTablet could not load the backend "' . $backend_name . '" (' . $backend_class . ')... ' . $@ );
+
+	if ( $backend_class->can('load_needs') ) {
+		$backend_class->load_needs;
+	}
+
+	return $backend_class;
+} ## end sub load_backend
 
 =head2 read
 

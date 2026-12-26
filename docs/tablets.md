@@ -37,7 +37,8 @@ base_dir = "/var/db/baphomet"   # host-local tablets on disk; redis is bus-only
   sweep, so machines running the same kur converge. The reads never touch
   Redis, so an outage is invisible to the gates... the galla degrades to
   standalone marks and buffers un-published brands until the bus returns.
-  Built on the optional `Redis::Fast`.
+  Built on the optional `Redis::Fast`, with out which the manager refuses to
+  start.
 
 ## The redis backend options
 
@@ -85,7 +86,9 @@ base_dir = "/var/db/baphomet"   # host-local tablets on disk; redis is bus-only
 A third party backend is a module under `App::Baphomet::ClayTablet::`,
 selected by its `backend` name... a name with no capitals is ucfirst'd, so
 `foo` loads `App::Baphomet::ClayTablet::Foo`, while one with capitals is
-used as written.
+used as written. One built on a module that may not be installed should have a
+`load_needs` class method that loads it or dies, which the manager calls before
+any galla is started.
 
 The shared banishment ledger is not a per-galla tablet and is unaffected...
 it stays a flock'd file under `tablet_base_dir` whatever the backend.

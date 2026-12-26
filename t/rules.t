@@ -6,6 +6,7 @@ use Test::More;
 use File::Temp            qw( tempdir );
 use File::Path            qw( make_path );
 use File::Spec            ();
+use Path::Tiny            qw( path );
 use App::Baphomet::Rules  ();
 use App::Baphomet::Parser ();
 
@@ -299,8 +300,18 @@ is_deeply(
 		'rule_from_path gives . as the rules dir when there is nothing above the type dir'
 	);
 	chdir( $rules_dir . '/syslog' ) || die($!);
-	is_deeply( [ App::Baphomet::Rules::rule_from_path('from-path.yaml') ],
-		[], 'rule_from_path gives nothing for a path with no type dir' );
+	my $real_dir = path($rules_dir)->realpath->stringify;
+	foreach my $path ( 'from-path.yaml', './from-path.yaml', '../syslog/./from-path.yaml', '../syslog//from-path.yaml' ) {
+		is_deeply(
+			[ App::Baphomet::Rules::rule_from_path($path) ],
+			[ $real_dir, 'syslog/from-path' ],
+			'rule_from_path finds what the type dir of ' . $path . ' is called'
+		);
+	}
+	make_path( $rules_dir . '/syslog/below' );
+	chdir( $rules_dir . '/syslog/below' ) || die($!);
+	is_deeply( [ App::Baphomet::Rules::rule_from_path('../from-path.yaml') ],
+		[ $real_dir, 'syslog/from-path' ], 'as it does for one a dir up' );
 	chdir($cwd) || die($!);
 }
 is_deeply( [ App::Baphomet::Rules::rule_from_path( $rules_dir . '/syslog/missing.yaml' ) ],

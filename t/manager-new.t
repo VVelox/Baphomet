@@ -323,4 +323,123 @@ ok( !eval { App::Baphomet->new( 'config' => $dir . '/config.toml' ); 1 }, 'a non
 write_config( '', 'socket_mode = "999"' );
 ok( !eval { App::Baphomet->new( 'config' => $dir . '/config.toml' ); 1 }, 'a non-octal-digit socket_mode is a error' );
 
+#
+# what would have every galla die at its start is refused here
+#
+
+make_path( $dir . '/rules/json', $dir . '/groups/json' );
+
+# writes a rule matching a ACCOUNT and a SRC, the passed gate its last
+sub write_gated {
+	my ( $name, $gate ) = @_;
+	open( my $rule_fh, '>', $dir . '/rules/syslog/' . $name . '.yaml' ) || die($!);
+	print $rule_fh "---\nrule_gates:\n  - daemons: [ sshd ]\n"
+		. "  - message_regexp: [ 'bad (?<ACCOUNT>\\S+) from %%%%SRC%%%%' ]\n  - ban_var: [ SRC ]\n  - $gate\n";
+	close($rule_fh);
+	return;
+}
+write_gated( 'abroad', "country: { isnot: [ '%%%country_codes{home}%%%' ] }" );
+write_gated( 'hours',  'active_time: { is: [ office ] }' );
+write_gated( 'hashed', 'digest: { var: ACCOUNT }' );
+write_gated( 'munged', 'mungers: [ no_such_set ]' );
+write_gated( 'often',  'banished: { times: 30, within: 3600 }' );
+write_gated( 'marks',  'marked: { name: seen }' );
+open( $fh, '>', $dir . '/rules/json/flow.yaml' ) || die($!);
+print $fh "---\nrule_gates:\n  - match:\n      - { field: ip, regexp: '.' }\n  - ban_var: [ ip ]\n";
+close($fh);
+open( $fh, '>', $dir . '/groups/json/flows' ) || die($!);
+print $fh "json/flow\n";
+close($fh);
+open( $fh, '>', $dir . '/digest.key' ) || die($!);
+print $fh "0123456789abcdef\n";
+close($fh);
+
+# the error of a new over a config of the passed top level lines, rule, and
+# lines of the kur, '' when it is taken
+sub refusal_of {
+	my ( $top, $rule, $kur ) = @_;
+	open( my $config_fh, '>', $dir . '/config.toml' ) || die($!);
+	print $config_fh "run_base_dir = \"$dir/run\"\nrules_dir = \"$dir/rules\"\ngroups_dir = \"$dir/groups\"\n"
+		. "socket_group = \"$group\"\n$top\n[kur.sshd]\n$kur\n[kur.sshd.authlog]\nlog = \"$dir/log\"\n"
+		. "parser = \"bsd_syslog\"\nrule = \"$rule\"\n";
+	close($config_fh);
+	return eval { App::Baphomet->new( 'config' => $dir . '/config.toml' ); 1 } ? '' : $@;
+} ## end sub refusal_of
+
+my $key_line = 'digest_key = "' . $dir . '/digest.key"';
+my $override = "\nmax_score = 9\n";
+foreach my $config (
+	[ 'a rule_config group there is none of', qr/rule_config of the watcher "authlog" of the kur "sshd".*syslog\/nogroup/,
+		'', 'syslog/sshd', '[kur.sshd.rule_config."%syslog/nogroup%"]' . $override ],
+	[ 'a group the parser can not feed', qr/"json\/flow" of the watcher "authlog" of the kur "sshd" is of the type "json"/,
+		'', '%json/flows%', '' ],
+	[ 'a country list there is none of', qr/country_codes\{home\}/,           '',                         'syslog/abroad', '' ],
+	[ 'a window there is none of',       qr/active_time\{office\}/,           '',                         'syslog/hours',  '' ],
+	[ 'a digest_key that is not there',  qr/:1:.*none\.key.*could not be read/, 'digest_key = "/none.key"', 'syslog/sshd',   '' ],
+	[ 'a digest gate and no digest_key', qr/digest gate.*with out digest_key/, '',                         'syslog/hashed', '' ],
+	[ 'a tablet backend there is none of', qr/:1:.*could not load the backend "clya"/, "[ClayTablet]\nbackend = \"clya\"", 'syslog/sshd', '' ],
+	[ 'a munger set there is none of', qr/no_such_set/, '', 'syslog/munged', '' ],
+	[ 'more bans than are remembered', qr/30 bans.*only the last 20/, '', 'syslog/often',  '' ],
+	)
+{
+	my ( $what, $says, @lines ) = @{$config};
+	like( refusal_of(@lines), $says, $what . ' fails preflight' );
+}
+foreach my $config (
+	[ 'a rule_config group',   '', 'syslog/sshd', '[kur.sshd.rule_config."%syslog/testgroup%"]' . $override ],
+	[ 'a country list',        "[country_codes]\nhome = [ \"US\" ]", 'syslog/abroad', '' ],
+	[ 'one the kur has',       '', 'syslog/abroad', "[kur.sshd.country_codes]\nhome = [ \"US\" ]" ],
+	[ 'a digest_key',          $key_line, 'syslog/hashed', '' ],
+	[ 'a tablet backend',      "[ClayTablet]\nbackend = \"file\"", 'syslog/sshd', '' ],
+	[ 'a history that long',   'banished_history = 30', 'syslog/often', '' ],
+	[ 'a gate over what only a galla has', '', 'syslog/marks', '' ],
+	)
+{
+	my ( $what, @lines ) = @{$config};
+	is( refusal_of(@lines), '', $what . ' that is there passes it' );
+}
+
+#
+# settings errors read as sentences
+#
+
+foreach my $bad (
+	[ 'usedns = "yes"', '', 'The top level usedns is not one of no, resolve_ban, or resolve_seen' ],
+	[ 'max_score = "x"', '', 'max_score, "x", is not a positive int' ],
+	[ '', 'usedns = "yes"',           'The kur "sshd" has a bad setting... usedns is not one of no, resolve_ban, or resolve_seen' ],
+	[ '', 'default_severity = "bad"', 'The kur "sshd" has a bad setting... default_severity is not one of info/low/medium/high/critical' ],
+	[ '', 'overlap = "every"',        'The kur "sshd" has a bad setting... overlap is not one of first/shadow/all' ],
+	[ '', 'ban_time = "x"',           'The kur "sshd" has a bad setting... ban_time, "x", is not a non-negative int of seconds' ],
+	[ '', 'maxscore = 1',             'The kur "sshd" has a bad setting... "maxscore" is not a known setting' ],
+	[ '', "[kur.sshd.country_codes]\nhome = []", 'The kur "sshd" has a bad setting... country_codes list "home" is not a non-empty array' ],
+	[ '', "[kur.sshd.rule_config.\"syslog/sshd\"]\nmax_score = \"x\"", 'The kur "sshd" has a bad setting... rule_config rule "syslog/sshd" max_score, "x", is not a positive int' ],
+	)
+{
+	my ( $top, $kur, $says ) = @{$bad};
+	like( refusal_of( $top, 'syslog/sshd', $kur ), qr/: \Q$says\E at /, $says );
+}
+
+#
+# a tablet backend with out the module it is built on
+#
+
+my $redis_lines = "[ClayTablet]\nbackend = \"redis\"\n[ClayTablet.options]\nserver = \"127.0.0.1:1\"";
+{
+	local @INC = ( sub { die("no such module\n") if $_[1] eq 'Redis/Fast.pm'; return; }, @INC );
+	like(
+		refusal_of( $redis_lines, 'syslog/sshd', '' ),
+		qr/:1:.*needs Redis::Fast, which could not be loaded.*no such module/,
+		'the redis backend fails preflight with out Redis::Fast'
+	);
+	is( refusal_of( '', 'syslog/sshd', '' ), '', 'which the file backend does not need' );
+}
+{
+	# a stand in that counts its connections, so this asks nothing of the host
+	my $source = 'package Redis::Fast; our $connects = 0; sub new { $connects++; die("refused\n"); } 1;';
+	local @INC = ( sub { return $_[1] eq 'Redis/Fast.pm' ? \$source : undef; }, @INC );
+	is( refusal_of( $redis_lines, 'syslog/sshd', '' ), '', 'with it a Redis that is down does not stop the manager' );
+	no warnings 'once';
+	is( $Redis::Fast::connects, 0, 'as it is not asked' );
+}
+
 done_testing;

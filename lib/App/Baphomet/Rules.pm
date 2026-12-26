@@ -306,10 +306,12 @@ included, rather than a second way of reading a rule.
 
 A rule's name is its path relative to the rules dir with the C<.yaml> off,
 so the type is the parent dir's name and the rules dir the one above that.
-A path with no dir above the type gives C<.> as the rules dir.
+A path with no dir above the type gives C<.> as the rules dir. One that does
+not name the type dir, such as C<sshd.yaml> from inside of it, is taken from
+where the file's dir really is.
 
 A plain function, not a method. Returns the empty list when the path is not
-a file, or has no type dir to take the name's type from.
+a file, or is one in F</>, which has no type dir to take the name's type from.
 
     my ( $dir, $name ) = App::Baphomet::Rules::rule_from_path('share/rules/syslog/sshd.yaml');
     # $dir is "share/rules", $name is "syslog/sshd"
@@ -326,6 +328,10 @@ sub rule_from_path {
 	}
 
 	my @parts = split( m{/}, $path );
+	# a bare sshd.yaml, or one under . or .., does not say what the dir is called
+	if ( @parts < 2 || $parts[-2] =~ /^\.{0,2}\z/ ) {
+		@parts = ( split( m{/}, path($path)->parent->realpath ), $parts[-1] );
+	}
 	if ( @parts < 2 ) {
 		return ();
 	}
@@ -334,6 +340,10 @@ sub rule_from_path {
 	$base =~ s/\.yaml$//;
 	my $type = pop(@parts);
 	my $dir  = @parts ? join( '/', @parts ) : '.';
+	# the type dir is right under /
+	if ( $dir eq '' ) {
+		$dir = '/';
+	}
 
 	return ( $dir, $type . '/' . $base );
 } ## end sub rule_from_path

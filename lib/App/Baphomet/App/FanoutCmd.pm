@@ -71,7 +71,8 @@ sub fanout_validate_args {
 
 Calls the manager's C<$command>, passing the galla name when one was
 argued. C<$pare_value>, when defined, pares each galla's C<$pare_key>
-hash down to that one entry, dropping gallas not carrying it at all. The
+hash down to that one entry, dropping gallas not carrying it at all. One
+that could not answer is kept with its C<error>, as it may well have it. The
 result prints as pretty canonical JSON.
 
     fanout_execute( $self, $args, $command, $pare_value, $pare_key );
@@ -90,13 +91,16 @@ sub fanout_execute {
 
 	if ( defined($pare_value) && is_plain_hashref( $result->{gallas} ) ) {
 		foreach my $galla ( keys( %{ $result->{gallas} } ) ) {
+			if ( defined( $result->{gallas}{$galla}{error} ) ) {
+				next;
+			}
 			my $held = $result->{gallas}{$galla}{$pare_key};
 			if ( !is_plain_hashref($held) || !defined( $held->{$pare_value} ) ) {
 				delete( $result->{gallas}{$galla} );
 				next;
 			}
 			$result->{gallas}{$galla}{$pare_key} = { $pare_value => $held->{$pare_value} };
-		}
+		} ## end foreach my $galla ( keys( %{ $result->{gallas} ...}))
 	} ## end if ( defined($pare_value) && is_plain_hashref...)
 
 	print JSON::MaybeXS->new( 'pretty' => 1, 'canonical' => 1 )->encode($result);

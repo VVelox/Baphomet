@@ -7,7 +7,8 @@ no feature 'unicode_strings';
 use Ref::Util  qw( is_plain_arrayref is_plain_hashref );
 use List::Util qw( any );
 use App::Baphomet::App -command;
-use JSON::MaybeXS ();
+use App::Baphomet::Config qw( compile_ignore_ips ip_ignored );
+use JSON::MaybeXS         ();
 
 =head1 NAME
 
@@ -42,6 +43,14 @@ such a kur is shown with its member list and each member's holdings.
 
 The recidive kur, when configured, is included alongside the watched kurs.
 
+Banned networks are shown beside the IPs, under C<banned_cidr> and
+C<cidr_expires>, and those pending under C<pending_cidr>. A kur Ereshkigal
+could not read has a C<error>, and one whose galla could not be asked what it
+has pending a C<pending_error>.
+
+C<--ip> shows only the kurs holding that IP, on its own or by a network it is
+in, and any that could not say.
+
 The manager must be running... with it down there is nothing to ask, and
 the command errors rather than falling back to Ereshkigal.
 
@@ -65,7 +74,8 @@ sub description {
 		  'Asks the Baphomet manager for the banned lists of the kurs this '
 		. 'Baphomet feeds, expanding fan_out kurs to their members, and merging '
 		. 'in each galla\'s pending bans. With a kur name, just that one. With '
-		. '--ip, only the kurs holding that IP are shown.';
+		. '--ip, only the kurs holding that IP, or a network it is in, are shown, '
+		. 'and any that could not say.';
 }
 
 sub usage_desc { return '%c banished %o [kur]'; }
@@ -106,25 +116,95 @@ sub execute {
 	return;
 } ## end sub execute
 
+# what of a kur's holdings cover the one IP... the ban on the IP itself and
+# those on the networks it is in, as either has the firewall drop it
+#
+# args:
+#   $held :: hashref of what is held, as the manager answers for a kur or a
+#       member of one... banned (arrayref of IPs), expires (hashref of IP to
+#       epoch, 0 meaning never), banned_cidr (arrayref of networks), and
+#       cidr_expires (hashref of network to epoch), or error
+#   $ip :: the IP string, compared with banned as a exact string
+#
+# returns:
+#   hashref of what covers it, empty when nothing does... banned => 1 and
+#   expires, the epoch, for the IP itself, banned_cidr and cidr_expires, the
+#   same shape as they came but of the networks it is in alone, and error
+#   when there was one
+#
+# example:
+#   _holding_ip( { 'banned' => ['192.0.2.7'], 'expires' => { '192.0.2.7' => 0 },
+#       'banned_cidr' => [ '192.0.2.0/24', '198.51.100.0/24' ],
+#       'cidr_expires' => { '192.0.2.0/24' => 1763300000, '198.51.100.0/24' => 0 } }, '192.0.2.7' );
+#   # { 'banned' => 1, 'expires' => 0, 'banned_cidr' => ['192.0.2.0/24'],
+#   #   'cidr_expires' => { '192.0.2.0/24' => 1763300000 } }
+sub _holding_ip {
+	my ( $held, $ip ) = @_;
+
+	my $found = {};
+	if ( defined( $held->{error} ) ) {
+		$found->{error} = $held->{error};
+	}
+
+	if ( is_plain_arrayref( $held->{banned} ) && any { $_ eq $ip } @{ $held->{banned} } ) {
+		$found->{banned} = 1;
+		if ( is_plain_hashref( $held->{expires} ) && defined( $held->{expires}{$ip} ) ) {
+			$found->{expires} = $held->{expires}{$ip};
+		}
+	}
+
+	my @networks = _networks_of( $held->{banned_cidr}, $ip );
+	if (@networks) {
+		$found->{banned_cidr} = \@networks;
+		if ( is_plain_hashref( $held->{cidr_expires} ) ) {
+			$found->{cidr_expires} = { map { $_ => $held->{cidr_expires}{$_} } @networks };
+		}
+	}
+
+	return $found;
+} ## end sub _holding_ip
+
+# which of a list of networks a IP is in
+#
+# args:
+#   $networks :: arrayref of networks, such as '192.0.2.0/24', or undef for
+#       none
+#   $ip :: the IP string
+#
+# returns:
+#   the list of those it is in, as they were written and in the same order
+#
+# example:
+#   my @networks = _networks_of( [ '192.0.2.0/24', '198.51.100.0/24' ], '192.0.2.7' );    # ('192.0.2.0/24')
+sub _networks_of {
+	my ( $networks, $ip ) = @_;
+
+	if ( !is_plain_arrayref($networks) ) {
+		return ();
+	}
+
+	return grep { ip_ignored( compile_ignore_ips( [$_], 'a held network' ), $ip ) } @{$networks};
+}
+
 # pares the manager's banished answer down to the one IP for --ip... each
-# kur reduced to whether it holds it, banned outright, on a fan_out kur's
-# members, or pending, and kurs not holding it at all dropped entirely
+# kur reduced to whether it holds it, outright, by a network it is in, on a
+# fan_out kur's members, or pending, and kurs not holding it at all dropped.
+# one that could not say is kept with its error, as it may well hold it
 #
 # args:
 #   $result :: hashref, the manager's banished answer... kurs is a hash of
-#       kur name to entry, each entry with banned (arrayref of IPs) and
-#       expires (hashref of IP to epoch), or members (hashref of member kur
-#       name to a hashref of the same banned/expires shape), plus pending
-#       (arrayref of IPs not yet heard by Kur). pending_error is passed
-#       through when present
-#   $ip :: the IP string to pare to, compared as a exact string
+#       kur name to entry, each as _holding_ip takes it, or with members
+#       (hashref of member kur name to the same), plus pending (arrayref of
+#       IPs not yet heard by Kur), pending_cidr (the same of networks), and
+#       pending_error (why the galla could not say)
+#   $ip :: the IP string to pare to
 #
 # returns:
 #   hashref... ip, the IP; kurs, a hash of kur name to a hashref of what was
-#   found, banned => 1 and expires when held directly, members => { member
-#   => { banned => 1, expires } } when held by members, pending => 1 when
-#   pending; and pending_error when the answer had one. a kur holding none
-#   of these is left out, so kurs may be empty
+#   found, what _holding_ip gives for it, members => { member => the same }
+#   when members hold it or could not say, pending => 1 when pending,
+#   pending_cidr, a arrayref of the pending networks it is in, and
+#   pending_error. a kur with none of these is left out, so kurs may be empty
 #
 # example:
 #   my $pared = _pare_to_ip( $result, '192.0.2.7' );
@@ -134,33 +214,28 @@ sub _pare_to_ip {
 	my ( $result, $ip ) = @_;
 
 	my $pared = { 'ip' => $ip, 'kurs' => {} };
-	if ( defined( $result->{pending_error} ) ) {
-		$pared->{pending_error} = $result->{pending_error};
-	}
 
 	foreach my ( $kur, $entry ) ( %{ $result->{kurs} } ) {
-		my $found = {};
-
-		if ( is_plain_arrayref( $entry->{banned} ) && any { $_ eq $ip } @{ $entry->{banned} } ) {
-			$found->{banned} = 1;
-			if ( is_plain_hashref( $entry->{expires} ) && defined( $entry->{expires}{$ip} ) ) {
-				$found->{expires} = $entry->{expires}{$ip};
-			}
-		}
+		my $found = _holding_ip( $entry, $ip );
 
 		if ( is_plain_hashref( $entry->{members} ) ) {
 			foreach my ( $member, $held ) ( %{ $entry->{members} } ) {
-				if ( is_plain_arrayref( $held->{banned} ) && any { $_ eq $ip } @{ $held->{banned} } ) {
-					$found->{members}{$member}{banned} = 1;
-					if ( is_plain_hashref( $held->{expires} ) && defined( $held->{expires}{$ip} ) ) {
-						$found->{members}{$member}{expires} = $held->{expires}{$ip};
-					}
+				my $member_found = _holding_ip( $held, $ip );
+				if ( keys( %{$member_found} ) ) {
+					$found->{members}{$member} = $member_found;
 				}
 			}
-		} ## end if ( is_plain_hashref( $entry->{members} ))
+		}
 
 		if ( is_plain_arrayref( $entry->{pending} ) && any { $_ eq $ip } @{ $entry->{pending} } ) {
 			$found->{pending} = 1;
+		}
+		my @pending_networks = _networks_of( $entry->{pending_cidr}, $ip );
+		if (@pending_networks) {
+			$found->{pending_cidr} = \@pending_networks;
+		}
+		if ( defined( $entry->{pending_error} ) ) {
+			$found->{pending_error} = $entry->{pending_error};
 		}
 
 		if ( keys( %{$found} ) ) {

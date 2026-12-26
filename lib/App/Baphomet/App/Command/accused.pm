@@ -35,7 +35,8 @@ breakdown when a rule with its own thresholds is counting it.
 
 With no args every galla is asked, with a galla name just that one, and
 C<--ip> pares each galla down to that one IP, dropping gallas not
-counting it. The manager must be running.
+counting it. One that could not answer is
+shown with its C<error>. The manager must be running.
 
 =head1 METHODS
 

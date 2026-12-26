@@ -148,11 +148,7 @@ sub new {
 		);
 	}
 
-	try {
-		require Redis::Fast;
-	} catch ($caught) {
-		die( 'the ClayTablet redis backend needs Redis::Fast, which is not installed... ' . $caught );
-	}
+	$class->load_needs;
 
 	# fast-fail connect args... reconnect 0 and a short cnx_timeout so
 	# Redis::Fast never blocks the galla retrying a dead server at startup or
@@ -186,6 +182,27 @@ sub new {
 
 	return $self;
 } ## end sub new
+
+=head2 load_needs
+
+Loads L<Redis::Fast>, dying if it is not installed or will not load. Connects
+to nothing. A class method, for the manager to ask at its start by way of
+L<App::Baphomet::ClayTablet/load_backend>, a galla with out it dying each time
+it is started.
+
+    App::Baphomet::ClayTablet::Redis->load_needs;
+
+=cut
+
+sub load_needs {
+	try {
+		require Redis::Fast;
+	} catch ($caught) {
+		die( 'the ClayTablet redis backend needs Redis::Fast, which could not be loaded... ' . $caught );
+	}
+
+	return;
+}
 
 # reads a whole number option, falling back to its default when it is unset
 # or unusable.

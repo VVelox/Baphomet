@@ -56,7 +56,9 @@ so the self-test can not drift from the engine.
 =head2 run_tests
 
 Runs the tests embedded in the rule. Returns a hash as below. Does not die
-on test failures... that is the caller's call to make. C<failures> and
+on test failures... that is the caller's call to make. C<pass> and C<fail>
+count test entries, one failing for several reasons counting once, and a
+section that is not one counting as a failed entry. C<failures> and
 C<warnings> are array refs of strings, one a problem. A warning, such as a
 offender reached over a lazy wildcard with no C<injection> test to settle
 it, is reported but never fails the rule.
@@ -146,10 +148,15 @@ sub run_tests {
 		return $results;
 	}
 
+	# how many there were to pass, each entry and each section that is not one.
+	# what did not pass failed, and a entry may push several failures
+	my $to_pass = 0;
+
 	# a typo'd section name would otherwise mean zero tests and a clean
 	# load, quietly defeating the prove-itself-at-load design
 	foreach my $section ( keys( %{$tests} ) ) {
 		if ( $section !~ /^(?:positive|negative|injection)$/ ) {
+			$to_pass++;
 			push( @{ $results->{failures} }, 'unknown tests section "' . $section . '"' );
 		}
 	}
@@ -176,6 +183,7 @@ sub run_tests {
 			next;
 		}
 		if ( !is_plain_arrayref( $tests->{$sort} ) ) {
+			$to_pass++;
 			push( @{ $results->{failures} }, $sort . ' tests is not a array' );
 			next;
 		}
@@ -187,6 +195,7 @@ sub run_tests {
 	TEST: foreach my $test ( @{ $tests->{$sort} } ) {
 			my $where = $sort . ' test ' . $test_int;
 			$test_int++;
+			$to_pass++;
 
 			if ( !is_plain_hashref($test)
 				|| ( !defined( $test->{message} ) && !is_plain_arrayref( $test->{messages} ) ) )
@@ -569,8 +578,7 @@ sub run_tests {
 		} ## end TEST: foreach my $test ( @{ $tests->{$sort} } )
 	} ## end foreach my $sort ( 'positive', 'negative', 'injection')
 
-	# every failure above pushed its text, so the count is the list's length
-	$results->{fail} = scalar( @{ $results->{failures} } );
+	$results->{fail} = $to_pass - $results->{pass};
 
 	return $results;
 } ## end sub run_tests
