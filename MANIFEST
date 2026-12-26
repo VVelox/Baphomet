@@ -464,6 +464,7 @@ t/ban-refused.t
 t/forged-hostname.t
 t/galla-bin.t
 t/galla-state.t
+t/galla-tail.t
 t/galla.t
 t/kur-client-async.t
 t/live-hits.t

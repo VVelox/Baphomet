@@ -154,21 +154,4 @@ $reborn->_register_hit( $reborn_binding, '9.9.9.9' );
 $reborn->_register_hit( $reborn_binding, '9.9.9.9' );
 ok( ( grep { $_ eq '9.9.9.9' } @sent ), 'a restored counter reaches the threshold and bans' );
 
-#
-# _seek_for behaviors
-#
-
-is( $reborn->_seek_for( $dir . '/thelog' ), 18, 'same inode, grown file... resume at offset' );
-
-# a shrunk file resumes at the top
-$reborn->{positions}{ $dir . '/thelog' }{offset} = 99999;
-is( $reborn->_seek_for( $dir . '/thelog' ), 0, 'shrunk file... start from the top' );
-
-# a rotated file (inode changed) starts at the top
-$reborn->{positions}{ $dir . '/thelog' } = { inode => 999999999, offset => 5 };
-is( $reborn->_seek_for( $dir . '/thelog' ), 0, 'changed inode... start from the top' );
-
-# a file with no saved position gets undef
-is( $reborn->_seek_for( $dir . '/neverseen' ), undef, 'unknown file... no seek' );
-
 done_testing;

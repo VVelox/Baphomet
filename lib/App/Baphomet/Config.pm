@@ -103,6 +103,15 @@ Top level keys are as below.
           still happens.
         Default :: 60
 
+    - rescan_start :: Where a log that starts matching a glob of a watcher
+          while it is running is read from, C<top> or C<end>. With C<top>
+          nothing written to a new log is missed, but a old one moved to where
+          a glob matches it is read in full, and what is in it counted as
+          happening now. With C<end>, what was written to a new log before it
+          was found, up to ten seconds of it, is missed. A log that has been
+          followed before carries on from where it was read to either way.
+        Default :: top
+
     - ledger_keep :: How long rows are kept in the shared banishment
           ledger, in seconds, read by the recidive gate and the ledger
           command. 0 means keep forever. Rows still inside the recidive
@@ -566,6 +575,7 @@ sub load_config {
 		'journalctl_bin'            => 'journalctl',
 		'timeout'                   => 30,
 		'checkpoint'                => 60,
+		'rescan_start'              => 'top',
 		'ledger_keep'               => 2592000,
 		'max_score'                 => 5,
 		'find_time'                 => 600,
@@ -636,6 +646,10 @@ sub load_config {
 
 	if ( !is_non_negative_int( $config->{checkpoint} ) ) {
 		die( 'checkpoint, "' . $config->{checkpoint} . '", is not a non-negative int of seconds' );
+	}
+
+	if ( ref( $config->{rescan_start} ) ne '' || $config->{rescan_start} !~ /^(?:top|end)\z/ ) {
+		die('rescan_start is not one of top or end');
 	}
 
 	if ( !is_non_negative_int( $config->{ledger_keep} ) ) {

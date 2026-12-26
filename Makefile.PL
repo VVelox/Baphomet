@@ -38,6 +38,7 @@ my %WriteMakefileArgs = (
 		'Path::Tiny'                       => '0',
 		'POE'                              => '0',
 		'POE::Component::Server::JSONUnix' => '0.1.0',
+		'POE::Wheel::ExtendedFollowTail'   => '0',
 		'Ref::Util'                        => '0',
 		'Text::CSV_XS'                     => '0',
 		'TOML::Tiny'                       => '0',

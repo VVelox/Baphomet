@@ -24,6 +24,7 @@ wanted at configure time only, by Makefile.PL itself...
 | Path::Tiny                           | p5-Path-Tiny             | libpath-tiny-perl             |
 | POE                                  | p5-POE                   | libpoe-perl                   |
 | POE::Component::Server::JSONUnix     | (cpanm)                  | (cpanm)                       |
+| POE::Wheel::ExtendedFollowTail       | (cpanm)                  | (cpanm)                       |
 | Ref::Util                            | p5-Ref-Util              | libref-util-perl              |
 | Text::CSV_XS                         | p5-Text-CSV_XS           | libtext-csv-xs-perl           |
 | TOML::Tiny                           | (cpanm)                  | libtoml-tiny-perl             |

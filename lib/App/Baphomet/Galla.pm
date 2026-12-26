@@ -6,10 +6,9 @@ use v5.40;
 no feature 'unicode_strings';
 use Ref::Util qw( is_plain_arrayref is_plain_hashref );
 use base 'Error::Helper';
-use POE                                      qw( Wheel::FollowTail Wheel::Run Filter::Line );
+use POE                                      qw( Wheel::ExtendedFollowTail Wheel::Run );
 use POE::Component::Server::JSONUnix         ();
 use POE::Component::Server::JSONUnix::Client ();
-use File::Glob                               qw( bsd_glob );
 use File::Spec                               ();
 use List::Util                               qw( max min sum0 uniqstr );
 use Path::Tiny                               qw( path );
@@ -159,7 +158,7 @@ sub new {
 		dns_async         => 0,
 		dns_client        => undef,
 		dns_bg            => undef,
-		wheel_to_watcher  => {},
+		tail_to_watcher   => {},
 		started           => undef,
 		stopping          => 0,
 		server            => undef,
@@ -209,6 +208,7 @@ sub new {
 	$self->{recidive}          = $config->{recidive};
 	$self->{timeout}           = $config->{timeout};
 	$self->{checkpoint}        = $config->{checkpoint};
+	$self->{rescan_start}      = $config->{rescan_start};
 	$self->{journalctl_bin}    = $config->{journalctl_bin};
 	$self->{eve_log}           = $config->{eve_log};
 	$self->{eve_enable}        = $config->{eve_enable};
@@ -265,8 +265,6 @@ sub new {
 	$self->{line_seqs}          = {};
 	$self->{journal_cursors}    = {};
 	$self->{wheelid_to_journal} = {};
-	$self->{wheel_to_file}      = {};
-	$self->{wheel_to_filter}    = {};
 	$self->{pid_to_journal}     = {};
 
 	if ( !defined( $self->{name} ) || !defined( $config->{kur}{ $self->{name} } ) ) {
@@ -700,7 +698,7 @@ sub new {
 			# resolve_ban it counts by name, resolving at the threshold over
 			# in _ban_ip
 			'usedns_subjects' => sub { return $self->_usedns_subjects( $watcher_name, $_[0] ); },
-			'wheels'          => {},
+			'tail'            => undef,
 			'journal_wheel'   => undef,
 			'journal_delay'   => 1,
 			'journal_spawned' => undef,
@@ -1078,9 +1076,27 @@ sub checkpoint {
 	$self->_write_pending_tablet( 'pending',      'ip',  $self->{pending_bans} );
 	$self->_write_pending_tablet( 'pending_cidr', 'net', $self->{pending_cidr_bans} );
 
-	# log positions... file,inode,offset. the tablets are read line-wise, so
-	# a newline in a path is dropped rather than quoted
-	$self->_snapshot_positions;
+	# log positions... file,inode,offset. of what a tail says only the files it is
+	# following are taken, it handing back the rest as it was given them. a
+	# position for a file no tail follows and that is gone from disk is dead
+	# weight, and dropped... dated glob logs would otherwise pile up in the tablet
+	# forever. the tablets are read line-wise, so a newline in a path is dropped
+	# rather than quoted
+	my %followed;
+	foreach my $tail ( grep { defined($_) } map { $_->{tail} } values( %{ $self->{watchers} } ) ) {
+		my $positions = $tail->positions;
+		foreach my $file ( $tail->files ) {
+			$followed{$file} = 1;
+			if ( defined( $positions->{$file} ) ) {
+				$self->{positions}{$file} = $positions->{$file};
+			}
+		}
+	}
+	foreach my $file ( keys( %{ $self->{positions} } ) ) {
+		if ( !$followed{$file} && !-e $file ) {
+			delete( $self->{positions}{$file} );
+		}
+	}
 	my @position_lines = ('file,inode,offset');
 	foreach my $file ( sort( keys( %{ $self->{positions} } ) ) ) {
 		my $pos = $self->{positions}{$file};
@@ -1218,57 +1234,6 @@ sub checkpoint {
 
 	return;
 } ## end sub checkpoint
-
-# records where every followed file has been read to and its inode into the
-# positions map, so a checkpoint reflects where the wheels actually are. what
-# has been read of a line whose end has not been written yet is not counted,
-# so a restart reads that line from its start. the inode is that of the file
-# the wheel has open, which during a rotation is not the one at the path. a
-# wheel with no file open keeps its last known position. a position for a file
-# neither followed nor on disk any more is dropped
-#
-# args:
-#   none
-#
-# returns:
-#   nothing... $self->{positions} is updated in place, file path to
-#   { inode => $inode, offset => $offset }
-#
-# example:
-#   $self->_snapshot_positions;
-sub _snapshot_positions {
-	my ($self) = @_;
-
-	my %wheeled;
-	foreach my $watcher ( values( %{ $self->{watchers} } ) ) {
-		foreach my $file ( keys( %{ $watcher->{wheels} } ) ) {
-			$wheeled{$file} = 1;
-			my $wheel  = $watcher->{wheels}{$file};
-			my $handle = $wheel->[ POE::Wheel::FollowTail::SELF_HANDLE() ];
-			if ( !defined($handle) ) {
-				next;
-			}
-			my $inode  = ( stat($handle) )[1];
-			my $offset = $wheel->tell;
-			if ( !defined($offset) || !defined($inode) ) {
-				next;
-			}
-			# just after a rotation what is left of a line may be of the old file
-			my $unfinished = sum0( map { length($_) } @{ $self->{wheel_to_filter}{ $wheel->ID }->get_pending // [] } );
-			$self->{positions}{$file} = { 'inode' => $inode, 'offset' => max( $offset - $unfinished, 0 ) };
-		} ## end foreach my $file ( keys( %{ $watcher->{wheels} ...}))
-	} ## end foreach my $watcher ( values( %{ $self->{watchers...}}))
-
-	# a position for a file gone from disk and no longer followed is dead
-	# weight... dated glob logs would otherwise pile up in the tablet forever
-	foreach my $file ( keys( %{ $self->{positions} } ) ) {
-		if ( !$wheeled{$file} && !-e $file ) {
-			delete( $self->{positions}{$file} );
-		}
-	}
-
-	return;
-} ## end sub _snapshot_positions
 
 # loads the tablets back at start... counters and distinct sets pruned of the
 # stale, pending bans taken back up for retry, log positions kept for
@@ -1613,7 +1578,7 @@ sub _write_pending_tablet {
 
 # log positions... the saved inode and offset a file was last read to, read
 # from the file,inode,offset CSV tablet into $self->{positions} as file path
-# to { inode => $inode, offset => $offset } for _seek_for to use. a row not
+# to { inode => $inode, offset => $offset } for the tails to carry on from. a row not
 # exactly three fields, or with a non-integer inode or offset, is skipped
 #
 # args:
@@ -1879,43 +1844,6 @@ sub _load_mark_stream {
 	return;
 } ## end sub _load_mark_stream
 
-# figures out where a fresh wheel on a file should start... the saved
-# offset if the file is the same one and has not shrunk, else the top for
-# a rotated file, else undef for a file with no saved position
-#
-# args:
-#   $file :: the path of the log about to be followed
-#
-# returns:
-#   the byte offset to seek to... the saved offset when the inode matches
-#   and the file is at least that long, 0 when it was rotated or truncated,
-#   or undef when there is no saved position or the file is not there, in
-#   which case FollowTail starts at the end as usual
-#
-# example:
-#   my $seek = $self->_seek_for('/var/log/auth.log');
-sub _seek_for {
-	my ( $self, $file ) = @_;
-
-	my $pos = $self->{positions}{$file};
-	if ( !defined($pos) || !-f $file ) {
-		return undef;
-	}
-
-	my ( $inode, $size ) = ( stat($file) )[ 1, 7 ];
-	if ( !defined($inode) ) {
-		return undef;
-	}
-
-	if ( $inode == $pos->{inode} && $size >= $pos->{offset} ) {
-		# same file, lines may have been written while down... resume
-		return $pos->{offset};
-	}
-
-	# rotated or truncated... start from the top of the new file
-	return 0;
-} ## end sub _seek_for
-
 # emits a event to the EVE log... a no-op unless eve_enable is on... the
 # passed fields are merged over the common envelope, and a banish or
 # found event_type carries eve_type baphomet for downstream tooling. the
@@ -2104,9 +2032,11 @@ user, talks to it.
 
 A sweeper runs every ten seconds, retrying bans Ereshkigal could not be
 reached for or refused, dropping the match counts of whoever has had no hit
-in a day, or in the longest find_time where that is longer, and re-expanding
-any globs in the log specs of the watchers... new matches get followed and
-vanished matches get dropped, while literal entries are never dropped.
+in a day, or in the longest find_time where that is longer.
+
+Any globs in the log specs of the watchers are re-expanded every ten seconds as
+well... new matches get followed and vanished matches get dropped, while literal
+entries are never dropped.
 
 The JSON commands handled are as below.
 
@@ -2207,7 +2137,7 @@ The result is watchers, keyed by watcher name...
 
     - globs :: The literal paths and globs a file watcher hunts by.
 
-    - following :: The concrete files it has a tail wheel on right now.
+    - following :: The concrete files its tail is on right now.
 
     - journal :: The journalctl matches, for a journal watcher.
 
@@ -2290,6 +2220,8 @@ sub start_server {
 				'got_line'        => '_poe_got_line',
 				'tail_error'      => '_poe_tail_error',
 				'tail_reset'      => '_poe_tail_reset',
+				'tail_follow'     => '_poe_tail_follow',
+				'tail_unfollow'   => '_poe_tail_unfollow',
 				'journal_stdout'  => '_poe_journal_stdout',
 				'journal_stderr'  => '_poe_journal_stderr',
 				'journal_reaped'  => '_poe_journal_reaped',
@@ -2331,10 +2263,9 @@ sub start_server {
 #
 
 # the tailing session's _start... sets the session alias stop_tails is
-# posted to, starts a journalctl per journal watcher and a tail per resolved
-# file of each file watcher, then schedules the first sweep in ten seconds
-# and, when any watcher has a joiner, the first join_flush in one. a file
-# watcher resolving to nothing is logged, its globs rechecked each sweep
+# posted to, starts a journalctl per journal watcher and a tail per file
+# watcher, then schedules the first sweep in ten seconds and, when any watcher
+# has a joiner, the first join_flush in one
 #
 # args:
 #   KERNEL :: the POE kernel, from @_
@@ -2350,26 +2281,13 @@ sub _poe_start {
 
 	$kernel->alias_set( 'galla-tails-' . $self->{name} );
 
-	my $ident = 'galla-' . $self->{name};
-
 	foreach my $watcher_name ( sort( keys( %{ $self->{watchers} } ) ) ) {
 		if ( $self->{watchers}{$watcher_name}{is_journal} ) {
 			$self->_start_journal($watcher_name);
-			next;
+		} else {
+			$self->_start_tail($watcher_name);
 		}
-
-		my @files = $self->_resolve_watcher_logs( $self->{watchers}{$watcher_name} );
-
-		if ( !@files ) {
-			log_drek( 'err',
-				'the watcher "' . $watcher_name . '" resolved to no files at all... globs will be rechecked',
-				undef, $ident );
-		}
-
-		foreach my $file (@files) {
-			$self->_start_tail( $watcher_name, $file );
-		}
-	} ## end foreach my $watcher_name ( sort( keys( %{ $self...})))
+	}
 
 	$kernel->delay( 'sweep', 10 );
 
@@ -2385,59 +2303,44 @@ sub _poe_start {
 	return;
 } ## end sub _poe_start
 
-# starts following a single file for a watcher... must be called from
-# within the tailing session, as that is who the wheel belongs to. the
-# wheel resumes at the saved offset when _seek_for gives one, and is
-# registered in the watcher's wheels and the wheel ID maps got_line uses. a
-# file not there yet is logged and followed anyway, FollowTail waiting on it
+# starts following the logs of a file watcher with a wheel for the lot, which
+# rechecks the globs by itself every ten seconds and carries on from where each
+# file was last read to... must be called from within the tailing session, as
+# that is who the wheel belongs to. a watcher whose logs come to no file as of
+# now is logged. it is mapped to by the wheel's ID for the states below, which
+# the wheel has sent to only once this has returned
 #
 # args:
-#   $watcher_name :: the name of the file watcher the file belongs to
-#   $file         :: the path to follow
+#   $watcher_name :: the name of the file watcher
 #
 # returns:
 #   nothing
 #
 # example:
-#   $self->_start_tail( 'auth', '/var/log/auth.log' );
+#   $self->_start_tail('auth');
 sub _start_tail {
-	my ( $self, $watcher_name, $file ) = @_;
+	my ( $self, $watcher_name ) = @_;
 
-	my $ident   = 'galla-' . $self->{name};
 	my $watcher = $self->{watchers}{$watcher_name};
-
-	if ( !-e $file ) {
-		log_drek( 'err', 'the log "' . $file . '" of the watcher "' . $watcher_name . '" does not exist yet',
-			undef, $ident );
-	}
-
-	# resume from the saved offset if this is the same file it was, so
-	# lines written while the galla was down are not missed
-	my $seek = $self->_seek_for($file);
-
-	# the filter is one of our own for _snapshot_positions to ask what of a
-	# unfinished line it is holding, the wheel having no way to
-	my $filter = POE::Filter::Line->new;
-	my $wheel  = POE::Wheel::FollowTail->new(
-		'Filename'   => $file,
-		'Filter'     => $filter,
-		'InputEvent' => 'got_line',
-		'ErrorEvent' => 'tail_error',
-		'ResetEvent' => 'tail_reset',
-		defined($seek) ? ( 'Seek' => $seek ) : (),
+	my $tail    = POE::Wheel::ExtendedFollowTail->new(
+		'Filename'       => $watcher->{log_spec},
+		'Positions'      => $self->{positions},
+		'RescanInterval' => 10,
+		'RescanStart'    => $self->{rescan_start},
+		'InputEvent'     => 'got_line',
+		'ErrorEvent'     => 'tail_error',
+		'ResetEvent'     => 'tail_reset',
+		'FollowEvent'    => 'tail_follow',
+		'UnfollowEvent'  => 'tail_unfollow',
 	);
+	$watcher->{tail} = $tail;
+	$self->{tail_to_watcher}{ $tail->ID } = $watcher_name;
 
-	if ( defined($seek) ) {
-		log_drek( 'info', 'resuming "' . $file . '" at offset ' . $seek . ' for the watcher "' . $watcher_name . '"',
-			undef, $ident );
+	if ( !$tail->files ) {
+		log_drek( 'err',
+			'the watcher "' . $watcher_name . '" resolved to no files at all... globs will be rechecked',
+			undef, 'galla-' . $self->{name} );
 	}
-
-	$watcher->{wheels}{$file}               = $wheel;
-	$self->{wheel_to_watcher}{ $wheel->ID } = $watcher_name;
-	$self->{wheel_to_file}{ $wheel->ID }    = $file;
-	$self->{wheel_to_filter}{ $wheel->ID }  = $filter;
-
-	log_drek( 'info', 'following "' . $file . '" for the watcher "' . $watcher_name . '"', undef, $ident );
 
 	return;
 } ## end sub _start_tail
@@ -2653,114 +2556,35 @@ sub _poe_restart_journal {
 	return;
 }
 
-# expands the log spec of a watcher into the files to follow... entries
-# with glob metacharacters are expanded and may match nothing, everything
-# else is kept literally even if it does not exist yet... deduped, order
-# preserving
-#
-# args:
-#   $watcher :: the watcher's hash ref from $self->{watchers}, its log_spec
-#               a array of paths and globs
-#
-# returns:
-#   the list of file paths to follow, possibly empty
-#
-# example:
-#   my @files = $self->_resolve_watcher_logs( $self->{watchers}{auth} );
-#   # ( '/var/log/auth.log', '/var/log/auth.log.0' ) for [ '/var/log/auth.log*' ]
-sub _resolve_watcher_logs {
-	my ( $self, $watcher ) = @_;
-
-	my @files;
-	foreach my $entry ( @{ $watcher->{log_spec} } ) {
-		if ( $entry =~ /[*?\[{]/ ) {
-			push( @files, bsd_glob($entry) );
-		} else {
-			push( @files, $entry );
-		}
-	}
-
-	return uniqstr(@files);
-} ## end sub _resolve_watcher_logs
-
-# re-expands the globs of every watcher, following new matches and
-# dropping wheels for vanished ones... literal entries always resolve to
-# themselves, so they are never dropped... must be called from within
-# the tailing session. journal watchers are skipped, having no files
-#
-# args:
-#   none
-#
-# returns:
-#   nothing
-#
-# example:
-#   $self->_rescan_logs;
-sub _rescan_logs {
-	my ($self) = @_;
-
-	my $ident = 'galla-' . $self->{name};
-
-	foreach my $watcher_name ( sort( keys( %{ $self->{watchers} } ) ) ) {
-		my $watcher = $self->{watchers}{$watcher_name};
-
-		# journal watchers follow no files, so there is nothing to rescan
-		if ( $watcher->{is_journal} ) {
-			next;
-		}
-
-		my %desired = map { $_ => 1 } $self->_resolve_watcher_logs($watcher);
-
-		foreach my $file ( sort( keys(%desired) ) ) {
-			if ( !defined( $watcher->{wheels}{$file} ) ) {
-				$self->_start_tail( $watcher_name, $file );
-			}
-		}
-
-		foreach my $file ( sort( keys( %{ $watcher->{wheels} } ) ) ) {
-			if ( !defined( $desired{$file} ) ) {
-				my $wheel = delete( $watcher->{wheels}{$file} );
-				delete( $self->{wheel_to_watcher}{ $wheel->ID } );
-				delete( $self->{wheel_to_file}{ $wheel->ID } );
-				delete( $self->{wheel_to_filter}{ $wheel->ID } );
-				log_drek( 'info',
-					'no longer following "' . $file . '" for the watcher "' . $watcher_name . '"... unmatched',
-					undef, $ident );
-			}
-		} ## end foreach my $file ( sort( keys( %{ $watcher->{wheels...}})))
-	} ## end foreach my $watcher_name ( sort( keys( %{ $self...})))
-
-	return;
-} ## end sub _rescan_logs
-
 # the got_line state... a line from a followed file, handed to
 # _handle_line with the file as its source. a line from a wheel no longer
-# mapped, one dropped by a rescan, is ignored
+# mapped, one let go of by a stop, is ignored
 #
 # args:
-#   ARG0 :: the line, newline already stripped by FollowTail
-#   ARG1 :: the ID of the POE::Wheel::FollowTail it came from
+#   ARG0 :: the line, newline already stripped by the wheel
+#   ARG1 :: the ID of the watcher's POE::Wheel::ExtendedFollowTail
+#   ARG2 :: the file it is of
 #
 # returns:
 #   nothing
 #
 # example:
-#   # POE::Wheel::FollowTail fires it as its InputEvent
+#   # POE::Wheel::ExtendedFollowTail fires it as its InputEvent
 #   'InputEvent' => 'got_line',
 sub _poe_got_line {
-	my ( $self, $line, $wheel_id ) = @_[ OBJECT, ARG0, ARG1 ];
+	my ( $self, $line, $wheel_id, $file ) = @_[ OBJECT, ARG0, ARG1, ARG2 ];
 
-	my $watcher_name = $self->{wheel_to_watcher}{$wheel_id};
+	my $watcher_name = $self->{tail_to_watcher}{$wheel_id};
 	if ( !defined($watcher_name) ) {
 		return;
 	}
 
-	$self->_handle_line( $watcher_name, $line, $self->{wheel_to_file}{$wheel_id} );
+	$self->_handle_line( $watcher_name, $line, $file );
 
 	return;
 } ## end sub _poe_got_line
 
-# the tail_error state... logs a FollowTail error as a err, naming the
+# the tail_error state... logs a error following a file as a err, naming the
 # watcher, or unknown when the wheel is not mapped. the wheel is left be
 #
 # args:
@@ -2773,13 +2597,12 @@ sub _poe_got_line {
 #   nothing
 #
 # example:
-#   # POE::Wheel::FollowTail fires it as its ErrorEvent
+#   # POE::Wheel::ExtendedFollowTail fires it as its ErrorEvent
 #   'ErrorEvent' => 'tail_error',
 sub _poe_tail_error {
-	my ( $self, $operation, $errnum, $errstr, $wheel_id ) = @_[ OBJECT, ARG0, ARG1, ARG2, ARG3 ];
+	my ( $self, $operation, $errnum, $errstr, $wheel_id ) = @_[ OBJECT, ARG0 .. ARG3 ];
 
-	my $watcher_name = $self->{wheel_to_watcher}{$wheel_id};
-	$watcher_name = 'unknown' if !defined($watcher_name);
+	my $watcher_name = $self->{tail_to_watcher}{$wheel_id} // 'unknown';
 
 	log_drek(
 		'err',
@@ -2797,7 +2620,7 @@ sub _poe_tail_error {
 } ## end sub _poe_tail_error
 
 # the tail_reset state... logs that a followed file was reset, most likely
-# rotated, FollowTail itself reopening it
+# rotated, the wheel itself reopening it
 #
 # args:
 #   ARG0 :: the ID of the wheel
@@ -2806,13 +2629,12 @@ sub _poe_tail_error {
 #   nothing
 #
 # example:
-#   # POE::Wheel::FollowTail fires it as its ResetEvent
+#   # POE::Wheel::ExtendedFollowTail fires it as its ResetEvent
 #   'ResetEvent' => 'tail_reset',
 sub _poe_tail_reset {
 	my ( $self, $wheel_id ) = @_[ OBJECT, ARG0 ];
 
-	my $watcher_name = $self->{wheel_to_watcher}{$wheel_id};
-	$watcher_name = 'unknown' if !defined($watcher_name);
+	my $watcher_name = $self->{tail_to_watcher}{$wheel_id} // 'unknown';
 
 	log_drek( 'info', 'the log of the watcher "' . $watcher_name . '" was reset... rotated?',
 		undef, 'galla-' . $self->{name} );
@@ -2820,8 +2642,66 @@ sub _poe_tail_reset {
 	return;
 } ## end sub _poe_tail_reset
 
-# the sweep state, every ten seconds... runs _sweep, rescans the globs,
-# checkpoints when the checkpoint interval has passed, and schedules
+# the tail_follow state... logs that a file is now being followed, and ahead of
+# that the offset when it is not from the end, or as a err that it is not there
+# yet, in which case the wheel waits on it. the galla rules of Log::Munger decode
+# these and the one of tail_reset, so the wording is not to be changed lightly
+#
+# args:
+#   ARG0 :: the ID of the wheel
+#   ARG1 :: the file
+#   ARG2 :: the offset it is being read from, undef for the end or for one that
+#           is not there
+#
+# returns:
+#   nothing
+#
+# example:
+#   # POE::Wheel::ExtendedFollowTail fires it as its FollowEvent
+#   'FollowEvent' => 'tail_follow',
+sub _poe_tail_follow {
+	my ( $self, $wheel_id, $file, $offset ) = @_[ OBJECT, ARG0, ARG1, ARG2 ];
+
+	my $ident        = 'galla-' . $self->{name};
+	my $watcher_name = $self->{tail_to_watcher}{$wheel_id} // 'unknown';
+
+	if ( defined($offset) ) {
+		log_drek( 'info', 'resuming "' . $file . '" at offset ' . $offset . ' for the watcher "' . $watcher_name . '"',
+			undef, $ident );
+	} elsif ( !-e $file ) {
+		log_drek( 'err', 'the log "' . $file . '" of the watcher "' . $watcher_name . '" does not exist yet',
+			undef, $ident );
+	}
+	log_drek( 'info', 'following "' . $file . '" for the watcher "' . $watcher_name . '"', undef, $ident );
+
+	return;
+} ## end sub _poe_tail_follow
+
+# the tail_unfollow state... logs that a file no glob matches any more has been
+# let go of
+#
+# args:
+#   ARG0 :: the ID of the wheel
+#   ARG1 :: the file
+#
+# returns:
+#   nothing
+#
+# example:
+#   # POE::Wheel::ExtendedFollowTail fires it as its UnfollowEvent
+#   'UnfollowEvent' => 'tail_unfollow',
+sub _poe_tail_unfollow {
+	my ( $self, $wheel_id, $file ) = @_[ OBJECT, ARG0, ARG1 ];
+
+	my $watcher_name = $self->{tail_to_watcher}{$wheel_id} // 'unknown';
+
+	log_drek( 'info', 'no longer following "' . $file . '" for the watcher "' . $watcher_name . '"... unmatched',
+		undef, 'galla-' . $self->{name} );
+
+	return;
+} ## end sub _poe_tail_unfollow
+
+# the sweep state, every ten seconds... runs _sweep, checkpoints when the checkpoint interval has passed, and schedules
 # itself again. once stopping it does nothing and stops rescheduling, so
 # the session can end
 #
@@ -2841,9 +2721,6 @@ sub _poe_sweep {
 	}
 
 	$self->_sweep;
-	# in the POE state rather than _sweep as wheel handling belongs to
-	# this session
-	$self->_rescan_logs;
 
 	# checkpoint the tablets on the configured cadence
 	if ( $self->{checkpoint} && ( time - $self->{last_checkpoint} ) >= $self->{checkpoint} ) {
@@ -2901,15 +2778,13 @@ sub _poe_stop_tails {
 	$self->_flush_stale_join_buffers(1);
 
 	foreach my $watcher ( values( %{ $self->{watchers} } ) ) {
-		$watcher->{wheels} = {};
+		$watcher->{tail} = undef;
 		if ( defined( $watcher->{journal_wheel} ) ) {
 			$watcher->{journal_wheel}->kill('TERM');
 			$watcher->{journal_wheel} = undef;
 		}
 	}
-	$self->{wheel_to_watcher}   = {};
-	$self->{wheel_to_file}      = {};
-	$self->{wheel_to_filter}    = {};
+	$self->{tail_to_watcher}    = {};
 	$self->{wheelid_to_journal} = {};
 	$self->{pid_to_journal}     = {};
 
@@ -7214,7 +7089,7 @@ sub _sweep {
 # returns:
 #   a list of key/value pairs... journal and journal_running (0 or 1) for a
 #   journal watcher, else $spec_key and following, the sorted files with a
-#   tail wheel now
+#   tail now
 #
 # example:
 #   my %shown = $self->_watcher_following( $watcher, 'globs' );
@@ -7230,7 +7105,7 @@ sub _watcher_following {
 	}
 	return (
 		$spec_key   => $watcher->{log_spec},
-		'following' => [ sort( keys( %{ $watcher->{wheels} } ) ) ],
+		'following' => [ defined( $watcher->{tail} ) ? $watcher->{tail}->files : () ],
 	);
 } ## end sub _watcher_following
 
@@ -7543,7 +7418,7 @@ sub _cmd_watching {
 	# per watcher, what it was set to watch versus what it is watching now...
 	# for file watchers the log specs are the literal paths and globs it hunts
 	# by, while following is the concrete files a spec has resolved to and has
-	# a tail wheel on right now. for journal watchers the journalctl matches
+	# a tail on right now. for journal watchers the journalctl matches
 	# stand in for the specs, with journal_running saying whether the wheel is up
 	my $watchers = {};
 	foreach my ( $watcher_name, $watcher ) ( %{ $self->{watchers} } ) {

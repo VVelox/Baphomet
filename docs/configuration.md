@@ -32,6 +32,14 @@ other value is refused, a quoted `"false"` or `"no"` among them.
   (rounded up to the ten second sweeper cadence). 0 disables the periodic
   rewrite; a checkpoint on stop still happens.
   - default :: `60`
+- `rescan_start` :: Where a log that starts matching a glob of a watcher
+  while it is running is read from, `top` or `end`. With `top` nothing
+  written to a new log is missed, but an old one moved or restored to where
+  a glob matches it is read in full, its failures counted as happening now,
+  which can banish for something long past. With `end`, up to the first ten
+  seconds of a new log are missed. A log that has been followed before
+  carries on from where it was read to either way.
+  - default :: `top`
 - `ledger_keep` :: How long rows are kept in the shared banishment ledger,
   30 days by default. 0 means forever. Rows still inside the recidive
   `find_time` are always kept.
@@ -424,9 +432,10 @@ Watcher keys...
 
 - `log` :: The log file, or an array of them, to follow. Entries
   containing glob metacharacters are expanded, and re-expanded every ten
-  seconds while running... new matches get followed, vanished matches get
-  dropped, and literal entries are kept even if the file does not exist
-  yet. Required unless `journal` is given.
+  seconds while running... new matches get followed, read from where
+  `rescan_start` says, vanished matches get dropped, and literal entries
+  are kept even if the file does not exist yet. Required unless `journal`
+  is given.
 - `journal` :: The systemd journal instead of a file. A array of
   journalctl matches, `FIELD=VALUE` like fail2ban's journalmatch, ANDed
   across fields and ORed within one, or `true` for the whole journal. `false` is

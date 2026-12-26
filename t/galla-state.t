@@ -17,7 +17,6 @@ BEGIN {
 }
 
 use JSON::MaybeXS ();
-use POE;
 use App::Baphomet::Galla ();
 
 my $dir = tempdir( CLEANUP => 1 );
@@ -88,7 +87,7 @@ $before->{tracked}{queue}{k}  = { 'expires' => time + 600, 'fields' => { 'who' =
 $before->{marks}{seen}{$cafe} = { 'expires' => time + 600, 'value' => $cafe };
 $before->checkpoint;
 my $after = galla_of( 'cache' => 'names', 'log' => $log );
-is( $after->_seek_for($log), 4, 'a log with a name that is not ASCII is read on from where it was' );
+is( $after->{positions}{$log}{offset}, 4, 'where a log with a name that is not ASCII was read to is known after a restart' );
 ok( exists( $after->{marks}{seen}{$cafe} ), 'a brand is found under a key that is not' );
 is( $after->_eve_utf8( $after->{tracked}{queue}{k}{fields}{who} ), "caf\x{e9}", 'and a restored value is the text it is in the EVE log' );
 is( $after->_eve_utf8( $after->{marks}{seen}{$cafe}{value} ), "caf\x{e9}", 'a brand\'s as well' );
@@ -182,65 +181,6 @@ SKIP: {
 	is( scalar( grep { /writing to the EVE log/ } @said ), 1, 'a EVE event that could not be written is logged' );
 	$galla->{eve_enable} = 0;
 }
-
-#
-# where a log being followed has been read to
-#
-
-my $tail   = $dir . '/tail.log';
-my $tailer = galla_of( 'cache' => 'tail', 'log' => $tail );
-my @lines;
-my %seen;
-
-# runs a check once the tail has had what was written to it, giving up in time
-sub once_read {
-	my ( $kernel, $ready, $next ) = @_;
-
-	my $tries = 0;
-	$kernel->state( 'wait', sub { ( $ready->() || $tries++ > 100 ) ? $_[KERNEL]->yield($next) : $_[KERNEL]->delay( 'wait', 0.1 ) } );
-	$kernel->yield('wait');
-	return;
-}
-
-POE::Session->create(
-	'inline_states' => {
-		'_start' => sub {
-			$_[KERNEL]->alias_set('tail');
-			$tailer->_start_tail( 'w', $tail );
-			$tailer->_snapshot_positions;
-			$seen{empty} = $tailer->{positions}{$tail}{offset};
-			open( my $fh, '>>', $tail ) || die($!);
-			print $fh "whole\nunfin";
-			close($fh);
-			my $wheel = $tailer->{watchers}{w}{wheels}{$tail};
-			once_read( $_[KERNEL], sub { @lines && $wheel->tell == 11 }, 'midline' );
-		},
-		'midline' => sub {
-			$tailer->_snapshot_positions;
-			$seen{midline} = $tailer->{positions}{$tail}{offset};
-			rename( $tail, $tail . '.1' ) || die($!);
-			write_file( $tail, 'x' x 40 . "\n" );
-			$tailer->_snapshot_positions;
-			$seen{rotated} = $tailer->_seek_for($tail);
-			once_read( $_[KERNEL], sub { @lines > 1 }, 'finish' );
-		},
-		'finish' => sub {
-			$tailer->_snapshot_positions;
-			$seen{followed} = $tailer->_seek_for($tail);
-			$tailer->{watchers}{w}{wheels} = {};
-			$_[KERNEL]->alias_remove('tail');
-		},
-		'got_line'   => sub { push( @lines, $_[ARG0] ); return; },
-		'tail_error' => sub { return; },
-		'tail_reset' => sub { return; },
-	}
-);
-POE::Kernel->run;
-
-is( $seen{empty},    '0', 'a log with nothing in it was read to 0' );
-is( $seen{midline},  6,   'one with a line half written to the start of that line' );
-is( $seen{rotated},  0,   'one just rotated is read from the top after a restart, however long the new one is' );
-is( $seen{followed}, 41,  'and once the new one is open from where that was read to' );
 
 #
 # a key of several captures, one of them made to read as more

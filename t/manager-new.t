@@ -422,6 +422,7 @@ foreach my $config (
 foreach my $bad (
 	[ 'usedns = "yes"', '', 'The top level usedns is not one of no, resolve_ban, or resolve_seen' ],
 	[ 'max_score = "x"', '', 'max_score, "x", is not a positive int' ],
+	[ 'rescan_start = "middle"', '', 'rescan_start is not one of top or end' ],
 	[ '', 'usedns = "yes"',           'The kur "sshd" has a bad setting... usedns is not one of no, resolve_ban, or resolve_seen' ],
 	[ '', 'default_severity = "bad"', 'The kur "sshd" has a bad setting... default_severity is not one of info/low/medium/high/critical' ],
 	[ '', 'overlap = "every"',        'The kur "sshd" has a bad setting... overlap is not one of first/shadow/all' ],

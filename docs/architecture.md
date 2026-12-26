@@ -37,7 +37,7 @@ supervises them, restarting any that die with a backoff that doubles from
 a second up to a minute, resetting once a galla holds for one.
 
 Each galla re-reads the config, takes its own kur from it, and follows
-each watcher of that kur... a file watcher with POE::Wheel::FollowTail,
+each watcher of that kur... a file watcher with POE::Wheel::ExtendedFollowTail,
 picking up where the file left off through rotations, a journal watcher
 by running `journalctl --follow` as a supervised child of its own,
 resuming from the saved cursor.
@@ -155,10 +155,12 @@ every ten seconds...
 - re-read the namtar lists... a list file whose mtime changed, appeared,
   or vanished is reloaded, so an updated feed takes effect within a
   sweep.
-- re-expand the watcher globs... new matches get followed, vanished
-  matches get dropped, literal entries are never dropped.
 - checkpoint the tablets, once the `checkpoint` cadence has come due...
   which is why that setting rounds up to ten seconds.
+
+The watcher globs are re-expanded every ten seconds beside it, by each
+watcher's own tail... new matches get followed, vanished matches get
+dropped, literal entries are never dropped.
 
 ## The sockets
 
@@ -385,7 +387,8 @@ totals taken up, correlation context restored into the rules, and each log
 resumed at its saved offset if it is still the same file and no shorter
 (so lines written while the galla was down are still read), from the top
 if it was rotated or truncated, or from the end if it was never followed
-before. The tablets are the counting-side echo of
+before. One a glob only starts matching later is read from where
+`rescan_start` says, the top unless told otherwise. The tablets are the counting-side echo of
 Ereshkigal's own ban tablets... the bans themselves live over there.
 
 The ledger is the one tablet shared by every galla rather than per kur.
