@@ -10,12 +10,14 @@
 # directory named from the vocabulary, such as /var/www/mail.example.com/,
 # and with more behind it that is all it is, as Apache stops at the first
 # name that is missing. cgi-bin is the exception, being where scripts are
-# looked for and never a site.
+# looked for and never a site. httpd 2.4 writes what is behind the missing
+# name as well, so there /var/www/pma/index.php reads as a site and is left
+# to http_error/apache-noscript.
 #
 # mail starts plenty of honest names, so it has to be a name with no
 # extension, which leaves out mail.png and the broken mailto: links
 # crawlers ask for.
-rev: 3
+rev: 4
 msg: "[APACHE] bot probe for missing admin panel"
 severity: medium
 classtype: web-application-attack
@@ -23,8 +25,10 @@ classtype: web-application-attack
 # per-rule thresholds
 max_score: 2
 rule_gates:
+  # httpd 2.4 logs a missing file at core:info, where 2.2 has it at error
   - level:
       - error
+      - info
   - message_regexp:
       - '^(?:File does not exist|script not found or unable to stat): /var/www/\/?(?:(?:roundcube|horde|(?:v-?)?webmail|(?:typo3/|xampp/|admin/)?(?:pma|(?:php)?[Mm]y[Aa]dmin)|wp-(?:login|signup|admin)\.php|mysqladmin)[^,/]*/?|(?:ext)?mail[\w-]*/?|cgi-bin(?:/[^,]*)?)(?:, referer: \S+)?\s*$'
       - '^script ''/var/www/\/?(?:(?:roundcube|horde|(?:v-?)?webmail|(?:typo3/|xampp/|admin/)?(?:pma|(?:php)?[Mm]y[Aa]dmin)|wp-(?:login|signup|admin)\.php|mysqladmin)[^,/]*/?|(?:ext)?mail[\w-]*/?|cgi-bin(?:/[^,]*)?)'' not found or unable to stat(?:, referer: \S+)?\s*$'
@@ -79,7 +83,16 @@ tests:
       found: 1
       data:
         client: "192.0.2.7"
+    # as httpd 2.4 has it, with a LogLevel of core:info
+    - message: '[Wed Jun 26 05:20:26.182799 2024] [core:info] [pid 2928] [client 192.0.2.39:37924] AH00128: File does not exist: /var/www/phpmyadmin/, referer: http://www.example.com/'
+      found: 1
+      data:
+        client: '192.0.2.39'
   negative:
+    # a missing file of a site in 2.4
+    - message: '[Wed Jun 26 05:20:26.182799 2024] [core:info] [pid 2928] [client 192.0.2.39:37924] AH00128: File does not exist: /var/www/webmail/favicon.ico'
+      found: 0
+      undefed: ["client"]
     # a site in a directory named from the vocabulary
     - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/mail.example.com/favicon.ico'
       found: 0

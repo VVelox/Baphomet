@@ -9,7 +9,6 @@ json/suricata-attempted-dos
 json/suricata-attempted-recon
 json/suricata-attempted-user
 json/suricata-bad-unknown
-json/suricata-blocked
 json/suricata-coin-mining
 json/suricata-command-and-control
 json/suricata-credential-theft
@@ -44,3 +43,9 @@ json/suricata-unsuccessful-user
 json/suricata-unusual-client-port-connection
 json/suricata-web-application-activity
 json/suricata-web-application-attack
+
+# Last, as it takes a blocked alert of any class, and with the default overlap of
+# first the rule for the class would not see it to brand the source. List
+# json/suricata-blocked ahead of the group to have it go first all the same, as it
+# has to where it is to ban on the first one by its own max_score.
+json/suricata-blocked

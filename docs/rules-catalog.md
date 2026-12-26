@@ -454,7 +454,9 @@ built from the documented output shapes.
   rules when inline. The strongest of the Suricata rules, deferring to
   Suricata's own disposition. In pure IDS mode it catches only rejects,
   as drop-intent then logs as allowed... run Suricata inline or use the
-  class/severity rules for passive setups.
+  class/severity rules for passive setups. The groups have it last, so the
+  rule for the class of the alert goes first and brands its source. List it
+  ahead of the group for its `max_score` of 1 to be what counts.
 - `json/suricata-condemned` :: any alert from a src already branded the
   standard `brute_force`, whatever the alert's own class... list ahead
   of the per-class rules (`weight 10`, `max_score 10`)

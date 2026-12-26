@@ -4,7 +4,7 @@
 # line. Based on the fail2ban apache-overflows filter, translated to
 # Baphomet and simplified. Deliberately not end-anchored, as the lines
 # can carry very long URLs.
-rev: 2
+rev: 3
 msg: "[APACHE] overlong or malformed request line"
 severity: critical
 classtype: web-application-attack
@@ -15,7 +15,7 @@ rule_gates:
   - level:
       - error
   - message_regexp:
-      - '^Invalid (?:method|URI) in request\b'
+      - '^[Ii]nvalid (?:method|URI)(?: in request| path)\b'
       - '^request failed: URI too long \(longer than \d+\)'
       - '^request failed: erroneous characters after protocol string:'
       - '^request failed: invalid characters in URI\b'
@@ -57,6 +57,11 @@ tests:
       data:
         client: "192.0.2.5"
         code: "AH00566"
+    # a path that climbs out of the docroot, as 2.4 words it
+    - message: '[Wed Jun 26 05:20:26.182799 2024] [core:error] [pid 2928] [client 192.0.2.39:37924] AH10244: invalid URI path (/cgi-bin/.%2e/.%2e/.%2e/.%2e/bin/sh)'
+      found: 1
+      data:
+        client: '192.0.2.39'
   negative:
     # an ordinary missing file is not an overflow
     - message: '[Sat Jun 01 02:17:42 2013] [error] [client 192.168.33.1] File does not exist: /var/www/html/index.html'

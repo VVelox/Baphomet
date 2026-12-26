@@ -3,7 +3,7 @@
 # written since 4.4. Test lines are hand built from the documented output
 # shape... fail2ban's mongodb-auth filter covers only the pre-4.4 text
 # format, which Baphomet covers by correlation in raw/mongodb-auth-legacy.
-rev: 2
+rev: 3
 msg: "[MONGODB] authentication failure"
 severity: high
 classtype: brute-force
@@ -16,7 +16,7 @@ rule_gates:
         values: [ "Authentication failed" ]
   - match:
       - field: attr.remote
-        regexp: '^%%%%SRC%%%%:\d+$'
+        regexp: '^\[?%%%%SRC%%%%\]?:\d+$'
   - ban_var:
       - SRC
   - mark:
@@ -32,6 +32,11 @@ tests:
       found: 1
       data:
         SRC: "2001:db8::7"
+    # a IPv6 address in brackets
+    - message: '{"t":{"$date":"2026-07-12T08:15:51.456+00:00"},"s":"I","c":"ACCESS","id":20249,"ctx":"conn124","msg":"Authentication failed","attr":{"mechanism":"SCRAM-SHA-256","principalName":"admin","authenticationDatabase":"admin","remote":"[2001:db8::8]:41234","error":"AuthenticationFailed: storedKey mismatch"}}'
+      found: 1
+      data:
+        SRC: '2001:db8::8'
   negative:
     - message: '{"t":{"$date":"2026-07-12T08:15:52.789+00:00"},"s":"I","c":"ACCESS","id":20250,"ctx":"conn125","msg":"Successfully authenticated","attr":{"principalName":"neti","authenticationDatabase":"admin","remote":"192.0.2.9:54322"}}'
       found: 0

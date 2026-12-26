@@ -13,7 +13,7 @@
 # dominant unsuccessful-user is carried. Repeated hits accrue in the
 # kur like any other auth failure; the box-branding brute_force setters
 # live in raw/cisco-asa-auth-bruteforce.
-rev: 2
+rev: 3
 msg: "[CISCO-ASA] VPN / WebVPN authentication failure"
 severity: high
 classtype: unsuccessful-user
@@ -31,15 +31,15 @@ rule_gates:
       # and with it ahead as well one holding that same text is refused, nothing
       # saying which is real.
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-716056: Group <.*> IP <%%%%SRC%%%%> Authentication to SSO server'
-      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-713251: Group = .*, IP = %%%%SRC%%%%, Received authentication failure message'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-713251: (?:(?:Group|Username) = .*, )?IP = %%%%SRC%%%%, Received authentication failure message'
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-722003: (?:Group <.*> )?IP <%%%%SRC%%%%> Error authenticating SVC connect request'
-      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-713167: (?:Group = .*, )?IP = %%%%SRC%%%%, Remote peer has failed user authentication'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-713167: (?:(?:Group|Username) = .*, )?IP = %%%%SRC%%%%, Remote peer has failed user authentication'
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-7130(?:59|60): (?:Group = [^,]*, )?IP = %%%%SRC%%%%, Tunnel Rejected: User \([^)]*\)'
-      - '^(?!.*Tunnel Rejected:.*Tunnel Rejected:)(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-7130(?:59|60): Group = [^,]*, Username = .*, IP = %%%%SRC%%%%, Tunnel Rejected: User \([^)]*\)'
+      - '^(?!.*Tunnel Rejected:.*Tunnel Rejected:)(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-7130(?:59|60): (?:Group = [^,]*, )?Username = .*, IP = %%%%SRC%%%%, Tunnel Rejected: User \([^)]*\)'
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-713198: (?:Group = [^,]*, )?IP = %%%%SRC%%%%, User Authorization failed'
-      - '^(?!.*User Authorization failed.*User Authorization failed)(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-713198: Group = [^,]*, Username = .*, IP = %%%%SRC%%%%, User Authorization failed'
+      - '^(?!.*User Authorization failed.*User Authorization failed)(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-713198: (?:Group = [^,]*, )?Username = .*, IP = %%%%SRC%%%%, User Authorization failed'
       - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX)-\d-611311: V(?:NP|PN)Client: XAUTH Failed: Peer: %%%%SRC%%%%'
-      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX)-\d-402120: Received an ESP packet \([^)]*\) from %%%%SRC%%%% (?:\([^)]*\) )?to \S+ that failed authentication'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX)-\d-402120: (?:IPSEC: )?Received an ESP packet \([^)]*\) from %%%%SRC%%%% (?:\(.*\) )?to \S+ that failed authentication'
   - ban_var:
       - SRC
 tests:
@@ -91,6 +91,19 @@ tests:
         SRC: "192.0.2.5"
     # with the account named ahead of the address, as it is once XAUTH has one
     - message: 'Jul 12 08:15:50 fw01 %ASA-3-713167: Group = vpn-users, Username = jsmith, IP = 192.0.2.5, Remote peer has failed user authentication - check configured username and password'
+      found: 1
+      data:
+        SRC: '192.0.2.5'
+    # an account with no group ahead of it, and 402120 as newer releases word it
+    - message: 'Jul 12 08:15:50 fw01 %ASA-3-713167: Username = jsmith, IP = 192.0.2.5, Remote peer has failed user authentication - check configured username and password'
+      found: 1
+      data:
+        SRC: '192.0.2.5'
+    - message: 'Jul 12 08:15:50 fw01 %ASA-3-713060: Username = jsmith, IP = 192.0.2.5, Tunnel Rejected: User (jsmith) not member of group (vpn-users), group check failed.'
+      found: 1
+      data:
+        SRC: '192.0.2.5'
+    - message: 'Jul 12 08:15:50 fw01 %ASA-4-402120: IPSEC: Received an ESP packet (SPI= 0x9FC50E1D, sequence number= 0x99) from 192.0.2.5 (user= jsmith) to 203.0.113.10 that failed authentication.'
       found: 1
       data:
         SRC: '192.0.2.5'

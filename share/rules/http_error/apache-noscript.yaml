@@ -13,13 +13,15 @@
 # /var/www/example.pl/ every missing favicon would count. The path is taken to
 # hold no space, so it can not run on into the referer behind it, which often is
 # a honest .php page.
-rev: 4
+rev: 5
 msg: "[APACHE] request for missing script"
 severity: medium
 classtype: web-application-attack
 rule_gates:
+  # httpd 2.4 logs a missing file at core:info, where 2.2 has it at error
   - level:
       - error
+      - info
   - message_regexp:
       - '^(?:[Ff]ile does not exist|[Ss]cript not found or unable to stat): /(?:\S*\bcgi-bin\b|(?:\S*/)?(?:php[45]?(?:[.-]cgi)?|[^\s/]*\.(?:php[45]?|asp|exe|pl)(?:~|\.(?:bak|old|orig|save|txt))?)(?=[\s,]|$))'
       - '^script ''/(?:\S*\bcgi-bin\b\S*|(?:\S*/)?(?:php[45]?(?:[.-]cgi)?|[^\s/]*\.(?:php[45]?|asp|exe|pl)(?:~|\.(?:bak|old|orig|save|txt))?))'' (?:script )?(?:does not exist|not found or unable to stat)'
@@ -99,7 +101,16 @@ tests:
       found: 1
       data:
         client: "192.0.2.7"
+    # as httpd 2.4 has it, with a LogLevel of core:info
+    - message: '[Wed Jun 26 05:20:26.182799 2024] [core:info] [pid 2928] [client 192.0.2.39:37924] AH00128: File does not exist: /var/www/html/setup.php'
+      found: 1
+      data:
+        client: '192.0.2.39'
   negative:
+    # a missing file of a site in 2.4
+    - message: '[Wed Jun 26 05:20:26.182799 2024] [core:info] [pid 2928] [client 192.0.2.39:37924] AH00128: File does not exist: /var/www/example.pl/favicon.ico, referer: http://www.example.com/index.php'
+      found: 0
+      undefed: ["client"]
     # a site in a directory that reads as a script, and a page of one as the referer
     - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/example.pl/favicon.ico'
       found: 0

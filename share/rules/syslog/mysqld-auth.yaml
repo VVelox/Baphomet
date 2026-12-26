@@ -13,7 +13,7 @@
 #
 # Uses the HOST token and ban_var as mysqld logs hostnames when name
 # resolution is on.
-rev: 1
+rev: 2
 msg: "[MYSQLD] authentication failure"
 severity: high
 classtype: brute-force
@@ -22,7 +22,7 @@ rule_gates:
       - mysqld
       - mariadbd
   - message_regexp:
-      - '^(?:(?:\d{6}|\d{4}-\d{2}-\d{2})[ T]\s?\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})? )?(?:\d+ )?\[\w+\] (?:\[[^\]]+\] )*Access denied for user ''[^'']+''@''%%%%HOST%%%%''(?:\s+(?:to database ''[^'']*''|\(using password: (?:YES|NO)\))){0,2}\s*$'
+      - '^(?:(?:\d{6}|\d{4}-\d{2}-\d{2})[ T]\s?\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})? )?(?:\d+ )?\[\w+\] (?:\[[^\]]+\] )*Access denied for user ''[^'']*''@''%%%%HOST%%%%''(?:\s+(?:to database ''[^'']*''|\(using password: (?:YES|NO)\))){0,2}\s*$'
   - ban_var:
       - HOST
   - mark:
@@ -52,6 +52,11 @@ tests:
       found: 1
       data:
         HOST: "db.example.com"
+    # the anonymous account, which has no name
+    - message: 'Jul 12 21:34:14 db01 mysqld: 2026-07-12 21:34:14 4644 [Warning] Access denied for user ''''@''192.0.2.8'' (using password: NO)'
+      found: 1
+      data:
+        HOST: '192.0.2.8'
   negative:
     - message: "Sep 16 21:30:27 dbhost mysqld: 130916 21:30:27 [Note] Plugin 'FEDERATED' is disabled."
       found: 0

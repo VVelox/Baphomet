@@ -80,7 +80,7 @@ tests:
 
 Every shipped http_error rule but `http_error/zoneminder` has one.
 
-- `%http_error/nginx%` :: `error`, and `nginx-limit-req` takes `warn` too, nginx logging its delays there.
+- `%http_error/nginx%` :: `error`, and `nginx-limit-req` takes `warn`, `notice`, and `info` too, as nginx logs those where it is told to.
 - `%http_error/apache%` :: `error`, the level apache logs auth failures and refusals at.
 
 ## See also

@@ -5,9 +5,10 @@
 # fail2ban default.
 #
 # limit_conn's "limiting connections" is matched as well, and limit_req's
-# "delaying request" for a request held back rather than refused. nginx logs
-# the delay at warn, so warn is let through beside error.
-rev: 2
+# "delaying request" for a request held back rather than refused. What level
+# they are at is up to limit_req_log_level, the delay being one below it, so
+# all it can be set to are let through.
+rev: 3
 msg: "[NGINX] limit_req rate-limit rejection"
 severity: medium
 classtype: denial-of-service
@@ -16,6 +17,8 @@ rule_gates:
   - level:
       - error
       - warn
+      - notice
+      - info
   - message_regexp:
       - '^(?:limiting|delaying) (?:request|connection)s?(?:, excess: [\d.]+,?)? by zone "[^"]+"$'
   - ban_var: [ client ]
@@ -49,8 +52,17 @@ tests:
       found: 1
       data:
         client: "192.0.2.141"
+    # with a limit_req_log_level of notice
+    - message: '2023/12/09 21:35:20 [notice] 983479#983479: *22174 limiting requests, excess: 1.495 by zone "one", client: 192.0.2.2, server: example.com, request: "GET /index.htm HTTP/1.1", host: "example.com"'
+      found: 1
+      data:
+        client: '192.0.2.2'
+    - message: '2023/12/09 21:35:20 [info] 983479#983479: *22174 delaying request, excess: 0.841, by zone "one", client: 192.0.2.2, server: example.com, request: "GET /index.htm HTTP/1.1", host: "example.com"'
+      found: 1
+      data:
+        client: '192.0.2.2'
   negative:
-    # warn is let through for the delay, not for anything else
+    # the lower levels are let through for these, not for anything else
     - message: '2015/10/29 20:01:04 [warn] 256554#0: *99928 an upstream response is buffered to a temporary file /var/cache/nginx/1/00/0000000001 while reading upstream, client: 192.0.2.98, server: example.com, request: "GET / HTTP/1.1", host: "example.com"'
       found: 0
       undefed: ["client"]
