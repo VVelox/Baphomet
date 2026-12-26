@@ -226,7 +226,7 @@ tests:
 
 - `%json/suricata-all%` :: Each classtype rule pins `event_type` and `alert.category`, which is also what indexes them.
 - `json/caddy-botsearch` :: A `status` filter ahead of the `match`.
-- `syslog/postfix-harvest` :: Typed `eq` and `re` entries over the postfix munger's fields, with no `message_regexp` at all.
+- `syslog/postfix-harvest` :: A typed `eq` entry over a field of the postfix munger and a `re` one over `MESSAGE`, with no `message_regexp` at all.
 - `syslog/freeradius-auth` and `syslog/kernel_errors` :: `exists` and `re` entries over munger fields as the whole matcher.
 - `raw/sonicwall-attack` :: One `re` over the decomposed `sw_msg` in place of a regexp over the line.
 

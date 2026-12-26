@@ -9,7 +9,7 @@
 # firewall. Counts by the path via detection_var, banishes nobody... each one a
 # sighting in EVE. The auditd munger decodes the name and exe. See docs/rules
 # and docs/eve.
-rev: 2
+rev: 3
 msg: "[AUDITD] path with a name chosen to hide... possible rootkit"
 severity: high
 classtype: trojan-activity
@@ -20,16 +20,18 @@ rule_gates:
   - mungers:
       - auditd
   - message_regexp:
-      # an executable hidden as a dotfile inside a system bin/lib directory
-      - '^type=SYSCALL msg=audit\([\d.]+:\d+\): .*\bexe="(?<PATH>[^"]*/(?:s?bin|lib(?:64)?|libexec)/\.[^"]*)"'
+      # an executable hidden as a dotfile inside a system bin/lib directory. A . or ..
+      # that is the whole of a name is the directory or its parent and hides nothing,
+      # so /usr/lib/../lib64/ is not one, but it is stepped over to what is behind it
+      - '^type=SYSCALL msg=audit\([\d.]+:\d+\): .*\bexe="(?<PATH>[^"]*/(?:s?bin|lib(?:64)?|libexec)/(?:\.?/)*\.(?!\.?[/"])[^"]*)"'
       # an executable living under a '...' directory
       - '^type=SYSCALL msg=audit\([\d.]+:\d+\): .*\bexe="(?<PATH>[^"]*/\.\.\.[^"]*)"'
       # the same, seen as a PATH record: dotfile in a system dir
-      - '^type=PATH msg=audit\([\d.]+:\d+\): .*\bname="(?<PATH>[^"]*/(?:s?bin|lib(?:64)?|libexec)/\.[^"]*)"'
+      - '^type=PATH msg=audit\([\d.]+:\d+\): .*\bname="(?<PATH>[^"]*/(?:s?bin|lib(?:64)?|libexec)/(?:\.?/)*\.(?!\.?[/"])[^"]*)"'
       # a '...' directory in a PATH record
       - '^type=PATH msg=audit\([\d.]+:\d+\): .*\bname="(?<PATH>[^"]*/\.\.\.[^"]*)"'
       # a hidden name dropped into /dev/shm
-      - '^type=PATH msg=audit\([\d.]+:\d+\): .*\bname="(?<PATH>[^"]*/dev/shm/\.[^"]*)"'
+      - '^type=PATH msg=audit\([\d.]+:\d+\): .*\bname="(?<PATH>[^"]*/dev/shm/(?:\.?/)*\.(?!\.?[/"])[^"]*)"'
       # a bare, unquoted hex name... audit encodes filenames with spaces or control
       # characters, and an honest filename is rarely bare hex
       - '^type=PATH msg=audit\([\d.]+:\d+\): .*\bname=(?<PATH>[0-9A-Fa-f]{4,})(?:\s|$)'
@@ -72,7 +74,43 @@ tests:
       found: 1
       data:
         PATH: "/dev/shm/.x"
+    # hidden behind a . or a .. that is only a step in the path
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/usr/lib/../lib64/.libcrypt.so" inode=6 dev=fd:00 mode=0100755 nametype=NORMAL'
+      found: 1
+      data:
+        PATH: "/usr/lib/../lib64/.libcrypt.so"
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/usr/lib/./.x" inode=6 dev=fd:00 mode=0100755 nametype=NORMAL'
+      found: 1
+      data:
+        PATH: "/usr/lib/./.x"
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/usr/lib/..x" inode=6 dev=fd:00 mode=0100755 nametype=NORMAL'
+      found: 1
+      data:
+        PATH: "/usr/lib/..x"
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/dev/shm/./.x" inode=6 dev=fd:00 mode=0100755 nametype=NORMAL'
+      found: 1
+      data:
+        PATH: "/dev/shm/./.x"
   negative:
+    # a . or .. in the path is a step in it, not a name chosen to hide
+    - message: 'Nov 14 11:30:20 host01 audisp-syslog[2320]: type=SYSCALL msg=audit(1700000070.1:970): arch=c000003e syscall=59 success=yes exit=0 ppid=1 pid=4920 auid=0 uid=0 comm="x" exe="/usr/lib/../lib64/ld-linux-x86-64.so.2" key="exec"'
+      found: 0
+      undefed: ["PATH"]
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/usr/lib/../lib64/libc.so.6" inode=6 dev=fd:00 mode=0100755 nametype=NORMAL'
+      found: 0
+      undefed: ["PATH"]
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/usr/lib/./libc.so.6" inode=6 dev=fd:00 mode=0100755 nametype=NORMAL'
+      found: 0
+      undefed: ["PATH"]
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/dev/shm/../null" inode=6 dev=fd:00 mode=0100755 nametype=NORMAL'
+      found: 0
+      undefed: ["PATH"]
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/usr/lib/.." inode=6 dev=fd:00 mode=0100755 nametype=PARENT'
+      found: 0
+      undefed: ["PATH"]
+    - message: 'Nov 14 11:30:21 host01 audisp-syslog[2321]: type=PATH msg=audit(1700000071.1:971): item=0 name="/usr/bin/." inode=6 dev=fd:00 mode=0100755 nametype=PARENT'
+      found: 0
+      undefed: ["PATH"]
     # an ordinary system binary at an ordinary path is fine
     - message: "Nov 14 11:30:03 mail01 audisp-syslog[2303]: type=PATH msg=audit(1700000053.1:953): item=0 name=\"/usr/bin/ls\" inode=5 dev=fd:00 mode=0100755 ouid=0 ogid=0 nametype=NORMAL"
       found: 0

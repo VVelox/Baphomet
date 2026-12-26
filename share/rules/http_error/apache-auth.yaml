@@ -2,13 +2,23 @@
 # Matches Apache auth failures in the error log, both the 2.2 and 2.4
 # shapes. Based on the fail2ban apache-auth filter in its normal mode,
 # translated to Baphomet.
-rev: 2
+#
+# That mode leaves out mod_evasive, which words a client over its request
+# rate as one denied by the configuration. 2.2 does not log the module, so
+# there the two can not be told apart, and both count.
+rev: 3
 msg: "[APACHE] web auth failure"
 severity: high
 classtype: unsuccessful-user
 rule_gates:
   - level:
       - error
+  # a line with no module gets by a negated entry
+  - gate:
+      - field: module
+        op: startswith
+        value: evasive
+        negate: true
   - message_regexp:
       - '^client (?:denied by server configuration|used wrong authentication scheme)\b'
       - '^user (?!`)(?:\S*|.*?) (?:auth(?:oriz|entic)ation failure|not found|denied by provider)\b'
@@ -97,6 +107,10 @@ tests:
       data:
         client: "91.49.82.139"
   negative:
+    # mod_evasive over a request rate, no matter of auth
+    - message: '[Thu Oct 17 18:43:40.160521 2019] [evasive20:error] [pid 22589] [client 192.0.2.1:56175] client denied by server configuration: /path/index.php, referer: https://hostname/path/'
+      found: 0
+      undefed: ["client"]
     # a client bracket injected into a file path must not trick the matching
     - message: "[Sat Jun 01 02:17:42 2013] [error] [client 192.168.33.1] File does not exist: /srv/http/site/[client 192.168.0.1] user root not found"
       found: 0

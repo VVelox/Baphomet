@@ -145,7 +145,7 @@ daemons its daemon gate names.
 - `syslog/postfix-harvest` :: one client rejected against many different
   unknown recipients... directory harvest, counting
   [distinct](rules.md#distinct-counting-how-many-not-how-often)
-  recipients off the postfix munger's fields with no regexp of its own.
+  recipients off the postfix munger's fields.
   In no group, wants `overlap = "all"` beside `syslog/postfix`
   - daemon gate :: `postfix/smtpd` and variants
 - `syslog/postfix-sasl` :: Postfix SASL auth failures
