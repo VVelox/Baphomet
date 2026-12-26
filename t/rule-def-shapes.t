@@ -92,7 +92,7 @@ my @cases = (
 		'syslog',
 		'a eve_only that is a array',
 		{ 'eve_only' => [1] },
-		'The rule "syslog/x" has a eve_only that is not a boolean'
+		'The rule "syslog/x" has a eve_only that is not true or false'
 	],
 	[ 'syslog', 'a empty msg', { 'msg' => '' }, 'The rule "syslog/x" has a msg that is not a non-empty string' ],
 	[
@@ -1162,7 +1162,7 @@ my @cases = (
 		'json',
 		'a eve_line that is no boolean',
 		{ 'eve_line' => [], 'rule_gates' => [ $event_gate, $ban_ip ] },
-		'The rule "json/x" has a eve_line that is not a boolean'
+		'The rule "json/x" has a eve_line that is not true or false'
 	],
 
 	#

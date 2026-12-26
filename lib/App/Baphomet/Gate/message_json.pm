@@ -7,6 +7,7 @@ no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use Ref::Util             qw( is_plain_hashref );
 use App::Baphomet::Parser ();
+use App::Baphomet::Shape  qw( check_value );
 
 =head1 NAME
 
@@ -57,13 +58,11 @@ sub compile {
 	my ( $self, $args, $where, $rule ) = @_;
 
 	$self->of_types( $rule, $where, 'syslog' );
-	if ( defined($args) && ref($args) ne '' ) {
-		die( $where . ' is not a boolean' );
-	}
+	check_value( $args, 'boolean', $where );
 	$self->{on} = $args ? 1 : 0;
 
 	return;
-} ## end sub compile
+}
 
 =head2 phase
 

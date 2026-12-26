@@ -96,6 +96,7 @@ day long.
 - told other than a hash :: "is not a hash"
 - a key it does not take :: "has the unknown key ..."
 - a `var` that is not a string :: "has a var that is not a non-empty string"
+- a `now` that is not true or false :: "has a now that is not true or false"
 - a `for` that is not a whole number of one or more :: "has a for that is not a positive int of seconds"
 - a `times` that is not a whole number of one or more :: "has a times that is not a positive int"
 - a `within` over 7776000, or not a whole number of one or more :: "has a within that is not a positive int of seconds, 7776000 at the most"

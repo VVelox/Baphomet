@@ -112,6 +112,7 @@ account database once and kept five minutes, ten thousand at the most.
 - a key it does not take :: "has the unknown key ..."
 - no `var` :: "lacks a var"
 - a `var` that is not a string :: "has a var that is not a non-empty string"
+- an `exists` or `system` that is not true or false :: "has a ... that is not true or false"
 - a `shell` other than `nologin` or `login` :: "has a shell that is not one of nologin or login"
 - a `system_below` or `near` that is not a whole number of one or more :: "has a ... that is not a positive int"
 - a `group` that is not a string or a list of them :: "has a group that is not a non-empty string or a non-empty array of them"

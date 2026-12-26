@@ -173,6 +173,11 @@ The rest of the keys are about the rule and not the line:
 2. **Describing and proving itself** ... [triage metadata](#triage-metadata)
    for EVE, and its own [tests](#tests).
 
+A key that is on or off is written `true` or `false`, bare and in lower case, or
+`1` or `0`. Anything else is refused, `yes`, `no`, `on`, `off`, and a quoted
+`"false"` among them. YAML hands those over as words, and a word would read as
+true whatever it says. That goes for the keys of a gate and of a test as well.
+
 Here is a whole syslog rule. Only the `daemons` and `message_regexp` gates are
 the syslog type's own:
 

@@ -171,8 +171,8 @@ my %RULE_KEYS = (
 	'eve_only'   => 'boolean',
 	'eve_line'   => 'boolean',
 	'distinct'   => 'any',
-	'mark_only'  => 'any',
-	'track_only' => 'any',
+	'mark_only'  => 'boolean',
+	'track_only' => 'boolean',
 	# what a event says of it... a rev of 0 is unversioned
 	'msg'           => 'string',
 	'severity'      => 'severity',

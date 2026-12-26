@@ -18,7 +18,7 @@ use JSON::MaybeXS                                    ();
 use Path::Tiny                                       qw( path );
 use App::Baphomet::ClayTablet                        ();
 use App::Baphomet::Config
-	qw( load_config check_kur_def kur_split read_digest_key resolve_active_time resolve_asn_lists resolve_country_codes resolve_namtar_lists resolve_rule_config watcher_is_journal watcher_rules );
+	qw( load_config check_kur_def kur_split read_digest_key resolve_active_time resolve_asn_lists resolve_country_codes resolve_namtar_lists resolve_rule_config check_rule_config_names watcher_is_journal watcher_rules );
 use App::Baphomet::Gate         qw( bind_rule_gates );
 use App::Baphomet::Gate::digest qw( digest_of );
 use App::Baphomet::Rules        ();
@@ -96,8 +96,8 @@ Every kur def is checked and every rule referenced by a watcher is loaded,
 compiled, has its embedded tests ran, and is bound for that watcher as its
 galla will bind it, so a broken config or rule is fatal here rather than
 something the gallas trip over one by one after being spawned. That takes in
-the lists, windows, and munger sets a rule names, the groups a C<rule_config>
-does, the C<digest_key>, and the tablet backend and the Perl module it needs.
+the lists, windows, and munger sets a rule names, the groups and rules a
+C<rule_config> does, the C<digest_key>, and the tablet backend and the Perl module it needs.
 
 What the gallas are left to find is a tablet store that can not be reached or
 written to, as one that is down now may be up by the time a galla is respawned.
@@ -235,6 +235,8 @@ sub new {
 		}
 
 		my ( $kur_settings, $watchers ) = kur_split($def);
+		# the rules each watcher lists, for the check of what rule_config names
+		my %listed;
 		foreach my $watcher_name ( sort( keys( %{$watchers} ) ) ) {
 			my $watcher = $watchers->{$watcher_name};
 			my $parser  = $watcher->{parser} // ( watcher_is_journal($watcher) ? 'journal' : 'syslog' );
@@ -271,6 +273,7 @@ sub new {
 			my @rule_names;
 			try {
 				@rule_names = $rules->expand_rules( watcher_rules($watcher) );
+				$listed{$watcher_name} = \@rule_names;
 			} catch ($caught) {
 				$self->{perror} = 1;
 				$self->{error}  = 3;
@@ -335,6 +338,15 @@ sub new {
 				}
 			} ## end foreach my $rule (@rule_names)
 		} ## end foreach my $watcher_name ( sort( keys( %{$watchers...})))
+
+		try {
+			check_rule_config_names( $name, $kur_settings, $watchers, \%listed );
+		} catch ($caught) {
+			$self->{perror}      = 1;
+			$self->{error}       = 3;
+			$self->{errorString} = $caught;
+			$self->warn;
+		}
 
 		$self->{gallas}{$name} = {
 			'wheel'    => undef,
@@ -2052,7 +2064,7 @@ Failed to load a rule referenced by a watcher... no such rule, unparsable,
 uncompilable, or its embedded tests failing. Or one that loaded can not be used
 by the watcher... its parser makes no lines for it, or the rule names a list,
 window, or munger set there is none of. Or a C<rule_config> names a group there
-is none of.
+is none of, or a rule that is not listed where it could apply.
 
 =head2 4, runBaseDirError
 

@@ -184,7 +184,7 @@ like(
   - gate: [ { field: a, op: eq, value: b } ]
   - ban_var: [ src ]
 EOR
-	qr/The message_json gate of the rule "syslog\/jbadtype" \(rule_gates entry 1\) is not a boolean/,
+	qr/The message_json gate of the rule "syslog\/jbadtype" \(rule_gates entry 1\) is not true or false/,
 	'a non-boolean message_json is a load error'
 );
 

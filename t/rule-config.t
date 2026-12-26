@@ -243,4 +243,13 @@ is_deeply( \@sent, [], 'a config eve_only rule never bans' );
 ok( defined( $galla->{shadow_counters}{'203.0.113.3'} ), 'its hit lands in the shadow bucket' );
 ok( !defined( $galla->{counters}{'203.0.113.3'} ),       'and not the real one' );
 
+# the galla refuses a name that is astray as the manager does
+open( $cfg, '>', $dir . '/astray.toml' ) || die($!);
+print $cfg "run_base_dir = \"$dir/run\"\ntablet_base_dir = \"$dir/cache\"\nrules_dir = \"$dir/rules\"\n"
+	. "[kur.ids]\n[kur.ids.eve]\nlog = \"$dir/eve.json\"\nparser = \"json\"\nrule = \"json/plain\"\n"
+	. "[kur.ids.eve.rule_config.\"json/plian\"]\neve_only = true\n";
+close($cfg);
+ok( !eval { App::Baphomet::Galla->new( 'config' => $dir . '/astray.toml', 'name' => 'ids' ); 1 }, 'a rule_config rule spelled wrong is refused' );
+like( $@, qr/:6:.*watcher "eve" of the kur "ids" names "json\/plian", which that watcher does not list/, 'and named' );
+
 done_testing;

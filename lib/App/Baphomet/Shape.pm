@@ -88,7 +88,10 @@ place for a caller with a kind of its own.
 
     - positive_number :: A number above zero, with or with out a fraction.
 
-    - boolean :: A string or number, read only for its truth.
+    - boolean :: True or false, as YAML and TOML read a bare C<true> or
+          C<false>, or a 1 or 0. Any other word is refused, C<no> and C<off>
+          among them, as YAML hands those over as strings and a string is
+          true.
 
     - hash :: A hash.
 
@@ -127,10 +130,26 @@ it, and one of the below.
 my $NAME_RE   = qr/^[a-zA-Z0-9_\-]+\z/;
 my $NAME_SAYS = 'a name matching /^[a-zA-Z0-9_\-]+$/';
 
-# a string or a number, and never a ref or undef... also all a boolean is
-# held to, a rule file's YAML giving one as a plain scalar that is only ever
-# read for its truth
+# a string or a number, and never a ref or undef
 my $is_plain_scalar = sub { return ( defined( $_[0] ) && ref( $_[0] ) eq '' ) ? 1 : 0; };
+
+# true or false and nothing that merely has a truth. YAML gives a bare true or
+# false as a perl boolean and TOML as a JSON::PP one, while a no, a off, or a
+# quoted "false" comes as a string, and would be true for being one. a false
+# perl boolean is a empty string to look at, so is told from one by is_bool
+my $is_boolean = sub {
+	my ($value) = @_;
+
+	if ( !defined($value) ) {
+		return 0;
+	}
+	if ( ref($value) ne '' ) {
+		return ref($value) eq 'JSON::PP::Boolean' ? 1 : 0;
+	}
+
+	no warnings 'experimental::builtin';
+	return ( builtin::is_bool($value) || $value eq '1' || $value eq '0' ) ? 1 : 0;
+}; ## end $is_boolean = sub
 
 # every named kind, each a hash of says, the words for failing it, and one of
 # test, match, in, or each, as the KINDS section of the POD lists them... any
@@ -157,7 +176,7 @@ my %KINDS = (
 		},
 		'says' => 'a positive number',
 	},
-	'boolean'  => { 'test' => $is_plain_scalar,                                  'says' => 'a boolean' },
+	'boolean'  => { 'test' => $is_boolean,                                       'says' => 'true or false' },
 	'hash'     => { 'test' => sub { return is_plain_hashref( $_[0] ) ? 1 : 0; }, 'says' => 'a hash' },
 	'severity' =>
 		{ 'in' => [qw( info low medium high critical )], 'says' => 'one of info/low/medium/high/critical' },

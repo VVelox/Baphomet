@@ -29,7 +29,7 @@ Version 0.0.1
 our $VERSION = '0.0.1';
 
 our @EXPORT_OK
-	= qw( load_config kur_split check_kur_def resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped pidfile_or_daemonize known_command );
+	= qw( load_config kur_split check_kur_def resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config check_rule_config_names read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped pidfile_or_daemonize known_command );
 
 # the manager commands a per-command authorization rule may name... the one
 # authority the config checks validate against, so the config and the
@@ -653,7 +653,6 @@ sub load_config {
 	}
 
 	# the Neti gate... the auth challenge on the manager socket
-	$config->{enable_auth} = $config->{enable_auth} ? 1 : 0;
 	foreach my $item ( 'authed_users', 'authed_groups' ) {
 		my $list_error = _authed_list_error( $config->{$item} );
 		if ( defined($list_error) ) {
@@ -684,15 +683,18 @@ sub load_config {
 		_check_recidive( $config->{recidive} );
 	}
 
-	# normalize the booleans to a plain 0 or 1
-	$config->{eve_enable}                = $config->{eve_enable}                ? 1 : 0;
-	$config->{allow_per_rule_thresholds} = $config->{allow_per_rule_thresholds} ? 1 : 0;
-	$config->{eve_only}                  = $config->{eve_only}                  ? 1 : 0;
-	$config->{track_only_eve_store}      = $config->{track_only_eve_store}      ? 1 : 0;
-	$config->{observe_ignored}           = $config->{observe_ignored}           ? 1 : 0;
-	$config->{enable_dns}                = $config->{enable_dns}                ? 1 : 0;
-	$config->{enable_rdns}               = $config->{enable_rdns}               ? 1 : 0;
-	$config->{enable_dnsbl}              = $config->{enable_dnsbl}              ? 1 : 0;
+	# the booleans, made a plain 0 or 1 once each is seen to be one
+	foreach my $item (
+		'enable_auth',          'eve_enable',      'allow_per_rule_thresholds', 'eve_only',
+		'track_only_eve_store', 'observe_ignored', 'enable_dns',                'enable_rdns',
+		'enable_dnsbl'
+		)
+	{
+		if ( !is_kind( $config->{$item}, 'boolean' ) ) {
+			die( $item . ' is not true or false' );
+		}
+		$config->{$item} = $config->{$item} ? 1 : 0;
+	} ## end foreach my $item ( 'enable_auth', 'eve_enable',...)
 
 	# usedns... how a hostname offender is handled, gated behind enable_dns
 	my $usedns_error = _usedns_error( $config->{usedns} );
@@ -757,8 +759,9 @@ sub load_config {
 #
 # returns:
 #   undef on success... dies with a description of the problem otherwise,
-#   such as a unknown key, a backend that is not a plain name, or options
-#   that is not a hash
+#   such as a unknown key, a backend that is not a plain name, options that
+#   is not a hash, or a local of the redis backend that is neither a boolean
+#   nor a hash
 #
 # example:
 #   _check_claytablet( { 'backend' => 'Redis', 'options' => { 'server' => '127.0.0.1:6379' } } );
@@ -780,6 +783,17 @@ sub _check_claytablet {
 	}
 	if ( defined( $ct->{options} ) && !is_plain_hashref( $ct->{options} ) ) {
 		die('ClayTablet options is not a table');
+	}
+
+	# the options are the backend's to make of what it likes, but this one of
+	# the redis backend is on for being any word at all
+	my $local = ( $ct->{options} // {} )->{local};
+	if (   ( $ct->{backend} // '' ) =~ /^redis\z/i
+		&& defined($local)
+		&& !is_plain_hashref($local)
+		&& !is_kind( $local, 'boolean' ) )
+	{
+		die('ClayTablet options local is not true, false, or a table');
 	}
 
 	return;
@@ -1129,6 +1143,14 @@ sub check_kur_def {
 		}
 
 		if ($is_journal) {
+			# a lone string is a match for journalctl, a FIELD=VALUE or the path of
+			# a program... a word that is neither was meant as true or false
+			if (   ref( $watcher->{journal} ) eq ''
+				&& !is_kind( $watcher->{journal}, 'boolean' )
+				&& $watcher->{journal} !~ m{=|^/} )
+			{
+				die( $where . 'has a journal that is not true, false, or a match such as "_COMM=sshd"' );
+			}
 			my @matches = watcher_journal($watcher);
 			foreach my $match (@matches) {
 				if ( !defined($match) || ref($match) ne '' ) {
@@ -1620,7 +1642,7 @@ sub pidfile_or_daemonize {
 =head2 watcher_is_journal
 
 Returns true when a watcher follows the journal rather than a log. A
-journal key of TOML false counts as no journal at all, not as follow the
+journal key of false, or of 0, counts as no journal at all, not as follow the
 whole journal, so disabling with false does what it says.
 
     if ( watcher_is_journal($watcher) ) { ... }
@@ -1636,7 +1658,7 @@ sub watcher_is_journal {
 
 	# TOML booleans arrive as defined blessed objects, so a bare defined
 	# check would read journal = false as a journal watcher
-	if ( ref( $watcher->{journal} ) eq 'JSON::PP::Boolean' && !$watcher->{journal} ) {
+	if ( is_kind( $watcher->{journal}, 'boolean' ) && !$watcher->{journal} ) {
 		return 0;
 	}
 
@@ -1741,7 +1763,7 @@ sub _authed_list_error {
 } ## end sub _authed_list_error
 
 # vets the settings of a kur or a watcher... rejects any key not in the
-# allowed set, then checks the named-list settings (country_codes,
+# allowed set, then checks the booleans, the named-list settings (country_codes,
 # asn_lists, namtar_lists, active_time, rule_config), default_severity,
 # overlap, and usedns, and lastly the counts, times, and subnet keys via
 # _times_error. the first problem found answers
@@ -1769,6 +1791,12 @@ sub _settings_error {
 	foreach my $key ( keys( %{$settings} ) ) {
 		if ( !$allowed_keys->{$key} ) {
 			return '"' . $key . '" is not a known setting';
+		}
+	}
+
+	foreach my $flag ( 'allow_per_rule_thresholds', 'eve_only', 'track_only_eve_store', 'observe_ignored' ) {
+		if ( defined( $settings->{$flag} ) && !is_kind( $settings->{$flag}, 'boolean' ) ) {
+			return $flag . ' is not true or false';
 		}
 	}
 
@@ -2105,8 +2133,8 @@ sub _namtar_lists_error {
 				return $where . ' list "' . $name . '" has a type that is not "cidr" or "string"';
 			}
 			if ( defined( $value->{nocase} ) ) {
-				if ( ref( $value->{nocase} ) ne '' && ref( $value->{nocase} ) ne 'JSON::PP::Boolean' ) {
-					return $where . ' list "' . $name . '" has a nocase that is not a boolean';
+				if ( !is_kind( $value->{nocase}, 'boolean' ) ) {
+					return $where . ' list "' . $name . '" has a nocase that is not true or false';
 				}
 				if ( !defined( $value->{type} ) || $value->{type} ne 'string' ) {
 					return $where . ' list "' . $name . '" sets nocase on a non-string list';
@@ -2360,6 +2388,76 @@ sub resolve_rule_config {
 	return $resolved;
 } ## end sub resolve_rule_config
 
+=head2 check_rule_config_names
+
+Checks that every rule a C<rule_config> of a kur names is one it can apply to,
+dying with those that are not named. One of a watcher has to name rules that
+watcher lists, and one of the kur rules that some watcher of it does. A name
+spelled wrong would otherwise tune nothing and say nothing, a rule meant to
+only be watched banning all the while.
+
+A group is let by whatever it names, as it is there to tune the whole of a
+family and a watcher may well list only some of it. One that does not exist is
+refused by L</resolve_rule_config>.
+
+    - name :: The name of the kur.
+
+    - kur_settings :: Hash ref of the settings of the kur, as L</kur_split>
+          returns.
+
+    - watchers :: Hash ref of the watchers of the kur, as L</kur_split>
+          returns.
+
+    - listed :: Hash ref of watcher name to a array ref of the names of the
+          rules it lists, any group among them expanded.
+
+Returns nothing.
+
+    check_rule_config_names( 'sshd', $kur_settings, $watchers, { 'authlog' => [ 'syslog/sshd', 'syslog/dropbear' ] } );
+
+=cut
+
+sub check_rule_config_names {
+	my ( $name, $kur_settings, $watchers, $listed ) = @_;
+
+	# each table to check... where it is, the table, the rules it may name, and
+	# the words for one it may not
+	my @tables = (
+		[
+			'The rule_config of the kur "' . $name . '"',
+			$kur_settings->{rule_config},
+			[ map { @{$_} } values( %{$listed} ) ],
+			'which no watcher of it lists'
+		]
+	);
+	foreach my $watcher_name ( sort( keys( %{$watchers} ) ) ) {
+		push(
+			@tables,
+			[
+				'The rule_config of the watcher "' . $watcher_name . '" of the kur "' . $name . '"',
+				$watchers->{$watcher_name}{rule_config},
+				$listed->{$watcher_name},
+				'which that watcher does not list'
+			]
+		);
+	} ## end foreach my $watcher_name ( sort( keys( %{$watchers...})))
+
+	foreach my $table (@tables) {
+		my ( $where, $rule_config, $allowed, $why ) = @{$table};
+		my %may_name = map  { $_ => 1 } @{$allowed};
+		my @astray   = grep { !/^%.*%$/ && !$may_name{$_} } sort( keys( %{ $rule_config // {} } ) );
+		if (@astray) {
+			die(      $where
+					. ' names '
+					. join( ', ', map { '"' . $_ . '"' } @astray ) . ', '
+					. $why
+					. ', so what it sets would apply to nothing' );
+		}
+	} ## end foreach my $table (@tables)
+
+	return;
+} ## end sub check_rule_config_names
+
 # the keys a per-rule override table may carry... the three counting
 # thresholds, the weight, and the two presentation knobs, a strict subset of
 # the watcher settings so a whole-watcher key can not slip into a per-rule
@@ -2436,11 +2534,8 @@ sub _rule_config_error {
 		{
 			return $where . ' rule "' . $rule_name . '" has a weight that is not a positive number';
 		}
-		if (   defined( $override->{eve_only} )
-			&& ref( $override->{eve_only} ) ne ''
-			&& ref( $override->{eve_only} ) ne 'JSON::PP::Boolean' )
-		{
-			return $where . ' rule "' . $rule_name . '" has a eve_only that is not a boolean';
+		if ( defined( $override->{eve_only} ) && !is_kind( $override->{eve_only}, 'boolean' ) ) {
+			return $where . ' rule "' . $rule_name . '" has a eve_only that is not true or false';
 		}
 		if ( defined( _severity_error( $override->{severity} ) ) ) {
 			return $where . ' rule "' . $rule_name . '" severity is not one of info/low/medium/high/critical';

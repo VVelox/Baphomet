@@ -67,7 +67,7 @@ a host-to-host flow is not passed on to the rules listed after this one.
 
 ## Refused at load
 
-- told a list or a hash :: "is not a boolean"
+- told anything but true or false, nothing at all included :: "is not true or false"
 
 It is also refused for
 [what every gate is refused for](../rules.md#what-every-gate-is-refused-for).

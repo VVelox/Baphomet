@@ -89,6 +89,7 @@ holding on no listing, as under `negate`, lifts nothing.
 - no `zones` :: "lacks a zones"
 - a `zones` that is not zone names :: "has a zones that is not a zone name or a non-empty array of them"
 - a `codes` that is not out of 127.0.0.0/8 :: "has a codes that is not a address out of 127.0.0.0/8 or a non-empty array of them"
+- a `negate` that is not true or false :: "has a negate that is not true or false"
 - an `on_servfail` other than `pass` or `fail` :: "has a on_servfail that is not one of pass or fail"
 - a `var`, `zone_into`, or `code_into` that is not a string :: "has a ... that is not a non-empty string"
 - a `zone_into` or `code_into` with no `var` :: "has a zone_into or code_into, which needs a var to lift the listing of"

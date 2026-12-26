@@ -34,7 +34,7 @@ is( $real->holds( {} ),                     0, 'a name the offense lacks fails c
 is( $real->holds( { 'USER' => '' } ),       0, 'as does a empty one' );
 
 # false however the loader spells it
-foreach my $false ( 0, '', '0' ) {
+foreach my $false ( 0, !!0, '0' ) {
 	my $guess = account_gate( { 'var' => 'USER', 'exists' => $false } );
 	is( $guess->holds( { 'USER' => 'oracle' } ), 1, 'exists false holds on a name that is nobody\'s' );
 	is( $guess->holds( { 'USER' => 'neti' } ),   0, 'and fails on a account' );

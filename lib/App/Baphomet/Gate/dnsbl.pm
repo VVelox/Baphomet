@@ -104,7 +104,7 @@ my $SHAPE = {
 	'optional' => {
 		'var'         => 'string',
 		'codes'       => $CODES,
-		'negate'      => 'any',
+		'negate'      => 'boolean',
 		'on_servfail' => { 'in' => [qw( pass fail )], 'says' => 'one of pass or fail' },
 		'zone_into'   => 'string',
 		'code_into'   => 'string',

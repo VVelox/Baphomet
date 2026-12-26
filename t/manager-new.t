@@ -368,9 +368,21 @@ sub refusal_of {
 
 my $key_line = 'digest_key = "' . $dir . '/digest.key"';
 my $override = "\nmax_score = 9\n";
+my $other_watcher
+	= '[kur.sshd.other]' . "\nlog = \"$dir/log\"\nparser = \"bsd_syslog\"\nrule = \"syslog/marks\"\n";
 foreach my $config (
 	[ 'a rule_config group there is none of', qr/rule_config of the watcher "authlog" of the kur "sshd".*syslog\/nogroup/,
 		'', 'syslog/sshd', '[kur.sshd.rule_config."%syslog/nogroup%"]' . $override ],
+	[ 'a rule_config of a kur naming a rule there is none of',
+		qr/:3:.*rule_config of the kur "sshd" names "syslog\/ssshd", which no watcher of it lists/,
+		'', 'syslog/sshd', '[kur.sshd.rule_config."syslog/ssshd"]' . $override ],
+	[ 'one naming a rule that is there and not listed', qr/names "syslog\/marks", which no watcher/,
+		'', 'syslog/sshd', '[kur.sshd.rule_config."syslog/marks"]' . $override ],
+	[ 'one of a watcher naming a rule only another lists',
+		qr/rule_config of the watcher "other" of the kur "sshd" names "syslog\/sshd", which that watcher does not list/,
+		'', 'syslog/sshd', $other_watcher . '[kur.sshd.other.rule_config."syslog/sshd"]' . $override ],
+	[ 'two at once', qr/names "syslog\/aa", "syslog\/bb", which/,
+		'', 'syslog/sshd', '[kur.sshd.rule_config."syslog/bb"]' . $override . '[kur.sshd.rule_config."syslog/aa"]' . $override ],
 	[ 'a group the parser can not feed', qr/"json\/flow" of the watcher "authlog" of the kur "sshd" is of the type "json"/,
 		'', '%json/flows%', '' ],
 	[ 'a country list there is none of', qr/country_codes\{home\}/,           '',                         'syslog/abroad', '' ],
@@ -387,6 +399,10 @@ foreach my $config (
 }
 foreach my $config (
 	[ 'a rule_config group',   '', 'syslog/sshd', '[kur.sshd.rule_config."%syslog/testgroup%"]' . $override ],
+	[ 'a rule_config rule',    '', 'syslog/sshd', '[kur.sshd.rule_config."syslog/sshd"]' . $override ],
+	[ 'one listed by a group', '', '%syslog/testgroup%', '[kur.sshd.rule_config."syslog/sshd"]' . $override ],
+	[ 'one of a kur that only one watcher lists', '', 'syslog/sshd', $other_watcher . '[kur.sshd.rule_config."syslog/marks"]' . $override ],
+	[ 'a group the watcher lists none of', '', 'syslog/marks', '[kur.sshd.rule_config."%syslog/testgroup%"]' . $override ],
 	[ 'a country list',        "[country_codes]\nhome = [ \"US\" ]", 'syslog/abroad', '' ],
 	[ 'one the kur has',       '', 'syslog/abroad', "[kur.sshd.country_codes]\nhome = [ \"US\" ]" ],
 	[ 'a digest_key',          $key_line, 'syslog/hashed', '' ],

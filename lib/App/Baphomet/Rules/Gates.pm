@@ -11,6 +11,7 @@ use MIME::Base64                 qw( decode_base64 );
 use Encode                       ();
 use App::Baphomet::Config        qw( compile_ignore_ips ip_ignored );
 use App::Baphomet::Rules::Tokens qw( compile_tokened_regexp );
+use App::Baphomet::Shape         qw( is_kind );
 
 our @EXPORT_OK = qw( compile_matchers matchers_hit compile_gates gates_pass compile_condition eval_condition );
 
@@ -269,6 +270,12 @@ sub _compile_predicate {
 	my $op = $entry->{op} // 'eq';
 	if ( ref($op) ne '' || !$PREDICATE_OPS{$op} ) {
 		die( $where . ' has the unknown op "' . ( ref($op) ? ref($op) : $op ) . '"' );
+	}
+
+	foreach my $flag ( 'all', 'negate', 'nocase' ) {
+		if ( defined( $entry->{$flag} ) && !is_kind( $entry->{$flag}, 'boolean' ) ) {
+			die( $where . ' ' . $flag . ' is not true or false' );
+		}
 	}
 
 	# nocase case-folds the string and re comparisons... meaningless on the

@@ -11,6 +11,9 @@ watcher" note means the same key may appear at any of those levels, the
 most specific winning (see [the layering rules](#kurs-and-watchers)).
 Each setting's default, where it has one, is a nested `default` item.
 
+A setting that is on or off is written `true` or `false`, or `1` or `0`. Any
+other value is refused, a quoted `"false"` or `"no"` among them.
+
 ### Paths and process
 
 - `run_base_dir` :: Base dir for the sockets and PID files... the manager
@@ -426,7 +429,8 @@ Watcher keys...
   yet. Required unless `journal` is given.
 - `journal` :: The systemd journal instead of a file. A array of
   journalctl matches, `FIELD=VALUE` like fail2ban's journalmatch, ANDed
-  across fields and ORed within one, or `true` for the whole journal. A
+  across fields and ORed within one, or `true` for the whole journal. `false` is
+  the same as leaving it out. A
   galla runs `journalctl -f -o json` for it, resuming from the last
   cursor across restarts. Mutually exclusive with `log`.
 - `parser` :: The parser for lines of that log. Defaults to `syslog`, or
@@ -548,8 +552,14 @@ eve_only = false
 Within one level the groups are laid down first and the plain rule names over
 them, so a rule named outright beats the group it belongs to, whichever order
 they appear in the file. Keys a group set and the exception did not touch are
-still inherited by that rule. A group naming no rule that the watcher actually
-loads is harmless... the override simply lands on nothing.
+still inherited by that rule.
+
+A rule named outright has to be one the table can apply to, listed by the
+watcher for a watcher's table and by some watcher of the kur for a kur's, be it
+by name or in a group. One that is not, a misspelled one say, is refused at
+start, as an `eve_only` that lands on nothing leaves a rule banning that you
+believe is only watched. A group may name rules the watcher does not list, and
+for those does nothing.
 
 A `rule_config` table lays over the kur's then the watcher's, merged per rule
 name and then per key, so a watcher may tweak one knob of a rule the kur

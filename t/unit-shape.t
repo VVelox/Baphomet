@@ -7,6 +7,7 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
+use JSON::PP ();
 
 use App::Baphomet::Shape qw( check_hash check_entries check_value is_kind is_non_negative_int is_positive_int );
 
@@ -64,8 +65,18 @@ my @kind_cases = (
 	[ 'positive_number',   '0.0',                0, 'positive_number refuses a zero with a fraction' ],
 	[ 'positive_number',   '.5',                 0, 'positive_number refuses a fraction with no whole part' ],
 	[ 'positive_number',   '1e3',                0, 'positive_number refuses a exponent' ],
-	[ 'boolean',           1,                    1, 'boolean takes a true scalar' ],
-	[ 'boolean',           '',                   1, 'boolean takes a false scalar' ],
+	[ 'boolean',           1,                    1, 'boolean takes a 1' ],
+	[ 'boolean',           0,                    1, 'boolean takes a 0' ],
+	[ 'boolean',           !!1,                  1, 'boolean takes a true, as YAML has it' ],
+	[ 'boolean',           !!0,                  1, 'boolean takes a false, as YAML has it' ],
+	[ 'boolean',           JSON::PP::true(),     1, 'boolean takes a true, as TOML has it' ],
+	[ 'boolean',           JSON::PP::false(),    1, 'boolean takes a false, as TOML has it' ],
+	[ 'boolean',           '',                   0, 'boolean refuses a empty string' ],
+	[ 'boolean',           undef,                0, 'boolean refuses a undef' ],
+	[ 'boolean',           'no',                 0, 'boolean refuses a no' ],
+	[ 'boolean',           'yes',                0, 'boolean refuses a yes' ],
+	[ 'boolean',           'false',              0, 'boolean refuses a false that is a string' ],
+	[ 'boolean',           2,                    0, 'boolean refuses a number that is neither' ],
 	[ 'boolean',           { 'yes' => 1 },       0, 'boolean refuses a ref' ],
 	[ 'hash',              {},                   1, 'hash takes a hash, empty or not' ],
 	[ 'hash',              [],                   0, 'hash refuses a array' ],

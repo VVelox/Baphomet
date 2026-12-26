@@ -23,7 +23,7 @@ use Sys::Hostname                            ();
 use Ereshkigal::Client                       ();
 use Ereshkigal::IP                           qw( normalize_ip normalize_cidr );
 use App::Baphomet::Config
-	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped );
+	qw( load_config check_kur_def kur_split resolve_settings resolve_country_codes resolve_asn_lists resolve_namtar_lists resolve_active_time resolve_rule_config check_rule_config_names read_digest_key watcher_rules watcher_logs watcher_journal watcher_is_journal watcher_join compile_ignore_ips ip_ignored ip_network ip_family ip_unmapped );
 use App::Baphomet::Parser      ();
 use App::Baphomet::Primitives  ();
 use App::Baphomet::Rules       ();
@@ -433,6 +433,8 @@ sub new {
 	# every list file they read, each loaded once all of the watchers are bound
 	my %gate_needs;
 	my %namtar_slots;
+	# and the rules each watcher lists, for the check of what rule_config names
+	my %listed;
 
 	foreach my $watcher_name ( sort( keys( %{$watchers} ) ) ) {
 		my $watcher = $watchers->{$watcher_name};
@@ -446,6 +448,7 @@ sub new {
 		my @rule_names;
 		try {
 			@rule_names = $self->{rules}->expand_rules( watcher_rules($watcher) );
+			$listed{$watcher_name} = \@rule_names;
 		} catch ($caught) {
 			$self->{perror}      = 1;
 			$self->{error}       = 6;
@@ -702,6 +705,15 @@ sub new {
 			'journal_spawned' => undef,
 		};
 	} ## end foreach my $watcher_name ( sort( keys( %{$watchers...})))
+
+	try {
+		check_rule_config_names( $self->{name}, $kur_settings, $watchers, \%listed );
+	} catch ($caught) {
+		$self->{perror}      = 1;
+		$self->{error}       = 6;
+		$self->{errorString} = $caught;
+		$self->warn;
+	}
 
 	# how far back a hit in each bucket still counts... the longest find_time
 	# of what counts in it, so what is read of a bucket is what a next hit in it
@@ -7625,7 +7637,8 @@ the current user.
 Failed to load a rule referenced by a watcher... no such rule, unparsable,
 uncompilable, or its embedded tests failing. Or one that loaded can not be used
 by the watcher... its parser makes no lines for it, or the rule names a list,
-window, or munger set there is none of.
+window, or munger set there is none of. Or a C<rule_config> names a rule that
+is not listed where it could apply.
 
 =head2 7, tabletStoreError
 

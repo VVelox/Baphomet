@@ -178,6 +178,7 @@ below it still harvests, but nothing is counted and the rule did not fire.
 - a legacy value that is not a string :: "contains a non-string entry"
 - a legacy `//regexp//` that does not compile :: "does not compile"
 - an `op` there is none of :: "has the unknown op ..."
+- an `all`, `negate`, or `nocase` that is not true or false :: "... is not true or false"
 - `nocase` on a numeric or cidr op :: "nocase does not apply to the ... op"
 - an empty `fieldref` :: "fieldref is not a non-empty field name"
 - `fieldref` beside a `value` :: "sets both fieldref and a literal value"

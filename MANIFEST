@@ -510,6 +510,7 @@ src_bin/galla
 t/00-load.t
 t/active-time.t
 t/ban-not-internal.t
+t/booleans.t
 t/claytablet-file.t
 t/claytablet-redis.t
 t/cli-socket.t

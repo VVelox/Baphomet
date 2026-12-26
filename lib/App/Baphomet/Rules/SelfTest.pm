@@ -9,6 +9,7 @@ use Ref::Util             qw( is_plain_arrayref is_plain_hashref );
 use List::Util            qw( all any );
 use App::Baphomet::Marks  qw( join_key );
 use App::Baphomet::Parser ();
+use App::Baphomet::Shape  qw( is_kind is_non_negative_int );
 use App::Baphomet::Tracks qw( track_get );
 use App::Baphomet::Gate   qw( bind_rule_gates walk_offense );
 
@@ -224,6 +225,16 @@ sub run_tests {
 				foreach my $test_key (@unknown_keys) {
 					push( @{ $results->{failures} }, $where . ' has the unknown key "' . $test_key . '"' );
 				}
+				next TEST;
+			}
+
+			# a count, or true or false for the one or none that most are... a
+			# word would count as none, and pass on a line that did not match
+			if (   defined( $test->{found} )
+				&& !is_non_negative_int( $test->{found} )
+				&& !is_kind( $test->{found}, 'boolean' ) )
+			{
+				push( @{ $results->{failures} }, $where . ' found is not a count, or true or false' );
 				next TEST;
 			}
 
@@ -508,7 +519,7 @@ sub run_tests {
 			# would have caught it
 			my $expected_found = 1;
 			if ( defined( $test->{found} ) ) {
-				$expected_found = $test->{found};
+				$expected_found = $test->{found} ? $test->{found} : 0;
 			} elsif ( $sort eq 'negative' ) {
 				$expected_found = 0;
 			}
@@ -873,7 +884,8 @@ sub _test_geo_locator {
 # checks one marks_before, tracked_before, marks_expected/marks_after, or
 # tracked_expected/tracked_after entry for the shape all four share... a hash
 # with a name, a key, nothing its list does not allow, and for a tracked seed
-# a fields hash. what each list then does with a sound entry is its own.
+# a fields hash. a absent is true or false. what each list then does with a
+# sound entry is its own.
 #
 # args:
 #   $entry        :: the list entry as the rule file wrote it
@@ -907,6 +919,11 @@ sub _test_store_entry_malformed {
 	{
 		my $lacking = $needs_fields ? 'a name, key, and fields hash' : 'a name and key';
 		push( @{ $results->{failures} }, $where . ' has a ' . $label . ' lacking ' . $lacking );
+		return 1;
+	}
+
+	if ( defined( $entry->{absent} ) && !is_kind( $entry->{absent}, 'boolean' ) ) {
+		push( @{ $results->{failures} }, $where . ' has a ' . $label . ' with a absent that is not true or false' );
 		return 1;
 	}
 

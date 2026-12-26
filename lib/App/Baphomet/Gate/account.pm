@@ -82,9 +82,9 @@ C<account_names>.
 my $SHAPE = {
 	'required' => { 'var' => 'string' },
 	'optional' => {
-		'exists'       => 'any',
+		'exists'       => 'boolean',
 		'shell'        => { 'in' => [qw( nologin login )], 'says' => 'one of nologin or login' },
-		'system'       => 'any',
+		'system'       => 'boolean',
 		'system_below' => 'positive_int',
 		'group'        => 'string_or_strings',
 		'near'         => 'positive_int',

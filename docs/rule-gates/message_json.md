@@ -77,7 +77,7 @@ they are the offense's data and what the EVE `found` carries.
 
 ## Refused at load
 
-- told something other than a scalar :: "is not a boolean"
+- told anything but true or false, nothing at all included :: "is not true or false"
 - one beside a [`stages`](stages.md) gate, unless told false :: "is beside message_json... stages are the whole matcher"
 - told true with no `message_regexp` and nothing to judge the fields :: "has no gate that makes a offense of a line or judges one ..."
 

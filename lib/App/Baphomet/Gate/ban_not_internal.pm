@@ -5,7 +5,7 @@ use v5.40;
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
-use Ref::Util qw( is_ref );
+use App::Baphomet::Shape qw( check_value );
 
 =head1 NAME
 
@@ -50,13 +50,11 @@ Vets what the gate was told, which is read only for its truth.
 sub compile {
 	my ( $self, $args, $where ) = @_;
 
-	if ( is_ref($args) ) {
-		die( $where . ' is not a boolean' );
-	}
+	check_value( $args, 'boolean', $where );
 	$self->{on} = $args ? 1 : 0;
 
 	return;
-} ## end sub compile
+}
 
 =head2 reads_offenders
 

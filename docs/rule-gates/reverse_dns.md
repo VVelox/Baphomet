@@ -122,6 +122,7 @@ no name to give lifts nothing.
 - told other than a hash :: "is not a hash"
 - a key it does not take :: "has the unknown key ..."
 - a `var`, `matches`, `matches_var`, or `into` that is not a string :: "has a ... that is not a non-empty string"
+- a `negate` or `forward_confirm` that is not true or false :: "has a ... that is not true or false"
 - an `on_nxdomain` or `on_servfail` other than the three :: "has a ... that is not one of pass, fail, or compare"
 - both `matches` and `matches_var` :: "has both matches and matches_var"
 - neither `matches` nor `matches_var` :: "has neither matches nor matches_var"
