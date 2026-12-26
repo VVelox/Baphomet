@@ -11,7 +11,7 @@
 # suspicious-traffic, network-event, and unsuccessful-admin... the
 # dominant suspicious-traffic is carried. The MAC-only spoof 322001
 # names no address and sits in raw/cisco-asa-system instead.
-rev: 1
+rev: 2
 msg: "[CISCO-ASA] spoofed / forged traffic denied"
 severity: high
 classtype: suspicious-traffic
@@ -20,13 +20,15 @@ references:
 src_ip_var: SRC
 rule_gates:
   - message_regexp:
-      - '%(?:ASA|PIX|FWSM)-\d-106016: Deny IP spoof from \(%%%%SRC%%%%\) to \S+'
-      - '%(?:ASA|PIX|FWSM)-\d-106020: Deny IP teardrop fragment \([^)]*\) from %%%%SRC%%%% to \S+'
-      - '%(?:ASA|PIX|FWSM)-\d-106022: Deny \S+ connection spoof from %%%%SRC%%%% to \S+'
-      - '%(?:ASA|PIX|FWSM)-\d-410002: Dropped \d+ DNS responses with mis-matched id in the past \d+ second\(s\): from [^:]+:%%%%SRC%%%%/\d+'
-      - '%(?:ASA|PIX|FWSM)-\d-201006: RCMD backconnection failed for %%%%SRC%%%%/\d+'
-      - '%(?:ASA|PIX|FWSM)-\d-107001: RIP auth failed from %%%%SRC%%%%:'
-      - '%(?:ASA|PIX|FWSM)-\d-312001: RIP hdr failed from %%%%SRC%%%%:'
+      # The message id has to be the first on the line. An account or a file name is
+      # the client's to write, and may hold a whole event of its own.
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-106016: Deny IP spoof from \(%%%%SRC%%%%\) to \S+'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-106020: Deny IP teardrop fragment \([^)]*\) from %%%%SRC%%%% to \S+'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-106022: Deny \S+ connection spoof from %%%%SRC%%%% to \S+'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-410002: Dropped \d+ DNS responses with mis-matched id in the past \d+ second\(s\): from [^:]+:%%%%SRC%%%%/\d+'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-201006: RCMD backconnection failed for %%%%SRC%%%%/\d+'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-107001: RIP auth failed from %%%%SRC%%%%:'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-312001: RIP hdr failed from %%%%SRC%%%%:'
   - ban_var:
       - SRC
 tests:
@@ -64,5 +66,9 @@ tests:
       found: 0
       undefed: ["SRC"]
     - message: 'Jul 12 08:20:01 fw01 %ASA-1-106021: Deny UDP reverse path check from 192.0.2.9 to 10.1.1.20 on interface outside'
+      found: 0
+      undefed: ["SRC"]
+    # a whole event of this kind written as the account of a failed login
+    - message: 'Jul 12 08:15:50 fw01 %ASA-6-605004: Login denied from 192.0.2.5/51294 to outside:203.0.113.10/ssh for user "%ASA-2-106016: Deny IP spoof from (203.0.113.222) to x"'
       found: 0
       undefed: ["SRC"]

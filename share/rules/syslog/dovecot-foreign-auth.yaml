@@ -14,7 +14,7 @@
 #
 # List AHEAD of syslog/dovecot: a domestic event is vetoed here without being
 # consumed, and falls through to be counted there exactly as before.
-rev: 5
+rev: 6
 msg: "[DOVECOT] authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -52,7 +52,17 @@ rule_gates:
       - '^(?:imap|pop3|submission|managesieve)-login: Login: user=<(?<USER>[^>]*)>.*\brip=%%%%SRC%%%%(?:, lip=|\s*$)'
       # and everything syslog/dovecot counts, verbatim
       - '^(?:pop3|imap|managesieve|submission)-login: (?:Info: )?(?:Login aborted|Aborted login|Disconnected|Remote closed connection|Client has quit the connection).*?\((?:auth failed, \d+ attempts(?: in \d+ secs)?|tried to use dis(?:abled|allowed) \S+ auth|proxy dest auth failed)\)(?: \([a-z_]+\))?:.* rip=%%%%SRC%%%%(?:, lip=|\s*$)'
-      - '^(?:pam_[a-z0-9_]+(?:\(dovecot:auth\))?: )?authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:\S*|.*?) rhost=%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
+      # Who writes user= is the module's doing. pam_unix names it only for an account
+      # that exists, so there the last rhost= is pam's own whatever ruser holds.
+      # Others, pam_sss for one, always do, so there the client writes on both sides
+      # of the address. One rhost= on the line is pam's, and so is the last where no
+      # user= follows it. With more, it is the one with the same account on either
+      # side of it, and a line that has none is refused, nothing in it saying which
+      # is real.
+      - '^(?:pam_unix(?:\(dovecot:auth\))?: )?authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:\S*|.*?) rhost=%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
+      - '^pam_(?!unix\b)[a-z0-9_]+(?:\(dovecot:auth\))?: authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:(?! rhost=).)* rhost=%%%%SRC%%%%(?: +user=(?:(?! rhost=).)*)?\s*$'
+      - '^pam_(?!unix\b)[a-z0-9_]+(?:\(dovecot:auth\))?: authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:(?! user=).)* rhost=%%%%SRC%%%%\s*$'
+      - '^pam_(?!unix\b)[a-z0-9_]+(?:\(dovecot:auth\))?: authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?<RUSER>\S.*) rhost=%%%%SRC%%%% +user=\k<RUSER>\s*$'
       - '^(?:dovecot: )?(?:auth(?:-worker)?(?:\([^\)]*\))?: )?(?:Info: )?(?:conn \S+:auth(?:-worker)? \([^\)]+\): auth(?:-worker)?<\d+>: )?pam\(\S*,%%%%SRC%%%%(?:,\S*)?\): pam_authenticate\(\) failed: (?:User not known to the underlying authentication module: \d+ Time\(s\)|Authentication failure \([Pp]assword mismatch\?\)|Permission denied)'
       - '^(?:dovecot: )?(?:auth(?:-worker)?(?:\([^\)]*\))?: )?(?:Info: )?(?:conn \S+:auth(?:-worker)? \([^\)]+\): auth(?:-worker)?<\d+>: )?[a-z\-]{3,15}\(\S*,%%%%SRC%%%%(?:,\S*)?\): (?:[Uu]nknown user|[Ii]nvalid credentials|[Pp]assword mismatch)'
       # auth-worker naming the account and address in its own prefix, with the
@@ -140,6 +150,26 @@ tests:
       found: 1
       data:
         SRC: "203.0.113.54"
+    # the same module and an ordinary account
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=web rhost=192.0.43.12 user=web'
+      geo:
+        countries:
+          "192.0.43.12": NL
+        lists:
+          home: [ US ]
+      found: 1
+      data:
+        SRC: '192.0.43.12'
+    # and one that names no account behind the address
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=a b rhost=192.0.43.12'
+      geo:
+        countries:
+          "192.0.43.12": NL
+        lists:
+          home: [ US ]
+      found: 1
+      data:
+        SRC: '192.0.43.12'
   negative:
     # domestic success... vetoed, falls through to syslog/dovecot
     - message: "Jun 13 21:48:07 platypus dovecot: imap-login: Login: user=<neti>, method=PLAIN, rip=198.51.100.5, lip=192.0.2.1, TLS"
@@ -174,6 +204,11 @@ tests:
           home: [ US ]
       found: 0
       undefed: ["SRC"]
+    # forged on both sides of the address and with no account the same on either, so
+    # nothing says which is pam's, and neither is taken
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=x rhost=203.0.113.222 y rhost=192.0.43.12 user=z rhost=203.0.113.222'
+      found: 0
+      undefed: ["SRC"]
   injection:
     # a forged domestic rip/lip pair must not stand in for the foreign one
     - message: "Jun 13 16:30:54 mail01 dovecot: imap-login: Disconnected (auth failed, 2 attempts): user=<a>, rip=198.51.100.5, lip=9.9.9.9>, method=PLAIN, rip=203.0.113.55, lip=10.0.0.1, TLS"
@@ -185,3 +220,13 @@ tests:
           home: [ US ]
       data:
         SRC: "203.0.113.55"
+    # a module that always names the account has the client's text on both sides of
+    # the address... the real one is that with the same account either side of it
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=a rhost=203.0.113.222 rhost=192.0.43.12 user=a rhost=203.0.113.222'
+      geo:
+        countries:
+          "192.0.43.12": NL
+        lists:
+          home: [ US ]
+      data:
+        SRC: '192.0.43.12'

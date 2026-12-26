@@ -11,7 +11,7 @@
 # into one rule, their 15-and-25-in-300s after counts left to the kur's
 # thresholds. The brute_force brand is kept, so these failures feed
 # every reader of the standard vocabulary.
-rev: 2
+rev: 3
 msg: "[PALO-ALTO] management auth failure / brute force"
 severity: high
 classtype: brute-force
@@ -20,28 +20,31 @@ references:
 src_ip_var: SRC
 rule_gates:
   - message_regexp:
-      # The address is the LAST thing PAN-OS writes in the description field, so
-      # each of these is anchored on the field's closing quote (or the line's end,
-      # for a forwarding that does not quote). The wildcards stay LAZY on purpose.
+      # The address is the LAST thing PAN-OS writes in the description field, and
+      # nothing after that field is the client's, so the last address on the line
+      # is taken, and it has to end the field, at its closing quote or, for a
+      # forwarding that does not quote, the line.
       #
       # These events name the attempted account BEFORE the address... "for user
       # ''admin''.  Reason: ...  From: 203.0.113.45." ... and the account is
-      # whatever the client typed, so lazy alone took a "From:" planted in it. What
-      # the anchor adds is that a forged address has to be followed by the end of
-      # the description, and a planted one never is: the rest of the account name
-      # and PAN-OS's own Reason text still follow it.
+      # whatever the client typed. The first "From:" may be one planted in it, and
+      # the closing quote alone does not tell, as an account may hold a quote too.
       #
-      # Greedy would also have fixed these, and is deliberately NOT used, because
-      # the sibling raw/palo-alto-vpn-bruteforce is the mirror image... its
+      # The sibling raw/palo-alto-vpn-bruteforce is the mirror image... its
       # GlobalProtect and SSL-VPN events write the account AFTER the address
-      # ("Login from: 198.51.100.44, ... User name: alice"), where lazy is the
-      # defence and greedy would be the bug. Same vendor, opposite treatment, which
-      # is why neither is applied family-wide.
-      - 'failed authentication for user .*?[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
-      - '[Uu]ser \S+ failed authentication\b.*?[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
-      - 'Authorization failed for user \S+.*?[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
-      - 'NTLM authentication failed for user .*?[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
-      - 'Failed keyboard-interactive/pam for (?:invalid user )?\S+ from %%%%SRC%%%%'
+      # ("Login from: 198.51.100.44, ... User name: alice"), where the first is the
+      # defence and the last would be the bug. Same vendor, opposite treatment,
+      # which is why neither is applied family-wide.
+      #
+      # The text has to open the description, or an account of some other event
+      # could be written to read as one of these. Only a SYSTEM line has
+      # these, so one of the other log types, whose URL, User-Agent, account, and
+      # machine name are the client's to write, is not read at all.
+      - '^(?![^"]*,(?:THREAT|TRAFFIC|URL|GLOBALPROTECT|USERID|AUTHENTICATION|DECRYPTION|HIPMATCH|HIP-MATCH|CONFIG|TUNNEL|DATA|WILDFIRE),)[^"]*"?failed authentication for user .*[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
+      - '^(?![^"]*,(?:THREAT|TRAFFIC|URL|GLOBALPROTECT|USERID|AUTHENTICATION|DECRYPTION|HIPMATCH|HIP-MATCH|CONFIG|TUNNEL|DATA|WILDFIRE),)[^"]*"?[Uu]ser .* failed authentication\b.*[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
+      - '^(?![^"]*,(?:THREAT|TRAFFIC|URL|GLOBALPROTECT|USERID|AUTHENTICATION|DECRYPTION|HIPMATCH|HIP-MATCH|CONFIG|TUNNEL|DATA|WILDFIRE),)[^"]*"?Authorization failed for user .*[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
+      - '^(?![^"]*,(?:THREAT|TRAFFIC|URL|GLOBALPROTECT|USERID|AUTHENTICATION|DECRYPTION|HIPMATCH|HIP-MATCH|CONFIG|TUNNEL|DATA|WILDFIRE),)[^"]*"?NTLM authentication failed for user .*[Ff]rom:?\s*%%%%SRC%%%%\.?(?:"|\s*$)'
+      - '^(?![^"]*,(?:THREAT|TRAFFIC|URL|GLOBALPROTECT|USERID|AUTHENTICATION|DECRYPTION|HIPMATCH|HIP-MATCH|CONFIG|TUNNEL|DATA|WILDFIRE),)[^"]*"?Failed keyboard-interactive/pam for .* from %%%%SRC%%%% port \d+'
   - ban_var:
       - SRC
   - mark:
@@ -84,11 +87,25 @@ tests:
     - message: 'Jul 12 08:25:51 pan01 1,2026/07/12 08:25:51,001801010101,TRAFFIC,end,2561,2026/07/12 08:25:51,10.0.1.23,203.0.113.200,192.0.2.1,203.0.113.200,allow-out,,,web-browsing,vsys1,Trust,Untrust,ethernet1/2,ethernet1/1,default-log,,34567,1,52144,80,25411,80,0x40b000,tcp,allow,4213,1804,2409,24,2026/07/12 08:25:21,15,any'
       found: 0
       undefed: ["SRC"]
+    # a whole failure written as the account of a GlobalProtect login
+    - message: 'Jul 12 08:15:50 pan01 1,2026/07/12 08:15:50,001801010101,SYSTEM,auth,0,2026/07/12 08:15:50,vsys1,auth-fail,,0,0,general,medium,"GlobalProtect portal user authentication failed. Login from: 203.0.113.45, Source region: US, User name: failed authentication for user x From: 203.0.113.222"", Auth type: profile ''x''.",7061,0x0,0,0,0,0,,PA-3220'
+      found: 0
+      undefed: ["SRC"]
+    # or as one in the GLOBALPROTECT log, whose first quoted field is the account
+    - message: 'Jul 12 08:15:53 pan01 1,2026/07/12 08:15:53,001801010101,GLOBALPROTECT,0,2561,2026/07/12 08:15:53,vsys1,portal-auth,before-login,profile-auth,,"failed authentication for user x From: 203.0.113.222",US,,203.0.113.91,::,0.0.0.0,::,,,"6.0.4","Windows","Microsoft Windows 11",1,Invalid username or password,,"authentication failed",failure,2561,0x0'
+      found: 0
+      undefed: ["SRC"]
   injection:
     # A "From:" planted in the attempted account name, which PAN-OS writes
-    # ahead of the real address. The anchor on the description's closing quote
-    # is what defeats it... the forged one is followed by the rest of the name
-    # and PAN-OS's own Reason text, never by the end of the field.
+    # ahead of the real address, the last being the one taken
     - message: 'Jul 12 08:15:50 pan01 1,2026/07/12 08:15:50,001801010101,SYSTEM,auth,0,2026/07/12 08:15:50,vsys1,auth-fail,,0,0,general,medium,"failed authentication for user ''''x From: 8.8.8.8'''' .  Reason: Invalid username/password.  From: 203.0.113.45.",7061,0x8000000000000000,0,0,0,0,,PA-3220'
       data:
         SRC: "203.0.113.45"
+    # one that brings the closing quote along, which PAN-OS doubles
+    - message: 'Jul 12 08:15:50 pan01 1,2026/07/12 08:15:50,001801010101,SYSTEM,auth,0,2026/07/12 08:15:50,vsys1,auth-fail,,0,0,general,medium,"failed authentication for user ''x From: 203.0.113.222""''.  Reason: Invalid username/password.  From: 203.0.113.45.",7061,0x0,0,0,0,0,,PA-3220'
+      data:
+        SRC: '203.0.113.45'
+    # through the management sshd
+    - message: 'Jul 12 08:15:50 pan01 1,2026/07/12 08:15:50,001801010101,SYSTEM,auth,0,2026/07/12 08:15:50,vsys1,auth-fail,,0,0,general,medium,"Failed keyboard-interactive/pam for invalid user x from 203.0.113.222 port 1 from 203.0.113.77 port 51442 ssh2",7061,0x0,0,0,0,0,,PA-3220'
+      data:
+        SRC: '203.0.113.77'

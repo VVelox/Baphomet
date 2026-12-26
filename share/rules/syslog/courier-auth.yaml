@@ -1,7 +1,7 @@
 ---
 # Matches courier imap/pop3 login failures. Based on the fail2ban
 # courier-auth filter, translated to Baphomet.
-rev: 2
+rev: 3
 msg: "[COURIER] IMAP/POP3 login failure"
 severity: high
 classtype: brute-force
@@ -10,7 +10,9 @@ rule_gates:
   - daemons:
       - '//^(?:courier)?(?:imapd?|pop3d?)(?:login)?(?:-ssl)?$//'
   - message_regexp:
-      - '^LOGIN FAILED, (?:(?!ip=)\w+=[^,]*, )*ip=\[(?:::ffff:)?%%%%SRC%%%%\]'
+      # the account is the client's to write and may hold a ", ip=[...]" of its own,
+      # so the last ip= is the one taken, nothing after it being the client's
+      - '^LOGIN FAILED, (?:.*, )?ip=\[(?:::ffff:)?%%%%SRC%%%%\](?:, (?!ip=)\w+=(?:\[[^\]]*\]|[^,\[\]]*))*\s*$'
   - ban_var:
       - SRC
   - mark:
@@ -49,3 +51,8 @@ tests:
     - message: "Jul 12 08:15:50 mail01 dovecot: LOGIN FAILED, user=neti, ip=[::ffff:192.0.2.5]"
       found: 0
       undefed: ["SRC"]
+  injection:
+    # an account holding an ip= of its own ahead of the real one
+    - message: 'Jul 12 08:15:50 mail01 imapd: LOGIN FAILED, user=a, ip=[203.0.113.222], ip=[::ffff:192.0.2.6], port=[255]'
+      data:
+        SRC: '192.0.2.6'

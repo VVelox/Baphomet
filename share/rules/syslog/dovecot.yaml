@@ -2,7 +2,7 @@
 # Matches dovecot auth failures. Based on the fail2ban dovecot filter in
 # its normal mode, translated to Baphomet and simplified... the aggressive
 # mode no-auth-attempt matching is dropped.
-rev: 6
+rev: 7
 msg: "[DOVECOT] authentication failure"
 severity: high
 classtype: brute-force
@@ -36,7 +36,17 @@ rule_gates:
       # address, comma separated, and an account may hold a comma... "x,8.8.8.8"
       # plants an address ahead of the real one. Greedy takes the last there too.
       - '^(?:pop3|imap|managesieve|submission)-login: (?:Info: )?(?:Login aborted|Aborted login|Disconnected|Remote closed connection|Client has quit the connection).*?\((?:auth failed, \d+ attempts(?: in \d+ secs)?|tried to use dis(?:abled|allowed) \S+ auth|proxy dest auth failed)\)(?: \([a-z_]+\))?:.* rip=%%%%SRC%%%%(?:, lip=|\s*$)'
-      - '^(?:pam_[a-z0-9_]+(?:\(dovecot:auth\))?: )?authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:\S*|.*?) rhost=%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
+      # Who writes user= is the module's doing. pam_unix names it only for an account
+      # that exists, so there the last rhost= is pam's own whatever ruser holds.
+      # Others, pam_sss for one, always do, so there the client writes on both sides
+      # of the address. One rhost= on the line is pam's, and so is the last where no
+      # user= follows it. With more, it is the one with the same account on either
+      # side of it, and a line that has none is refused, nothing in it saying which
+      # is real.
+      - '^(?:pam_unix(?:\(dovecot:auth\))?: )?authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:\S*|.*?) rhost=%%%%SRC%%%%(?:\s+user=(?:\S*| +(?!rhost=))*)?\s*$'
+      - '^pam_(?!unix\b)[a-z0-9_]+(?:\(dovecot:auth\))?: authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:(?! rhost=).)* rhost=%%%%SRC%%%%(?: +user=(?:(?! rhost=).)*)?\s*$'
+      - '^pam_(?!unix\b)[a-z0-9_]+(?:\(dovecot:auth\))?: authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?:(?! user=).)* rhost=%%%%SRC%%%%\s*$'
+      - '^pam_(?!unix\b)[a-z0-9_]+(?:\(dovecot:auth\))?: authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=(?<RUSER>\S.*) rhost=%%%%SRC%%%% +user=\k<RUSER>\s*$'
       - '^(?:dovecot: )?(?:auth(?:-worker)?(?:\([^\)]*\))?: )?(?:Info: )?(?:conn \S+:auth(?:-worker)? \([^\)]+\): auth(?:-worker)?<\d+>: )?pam\(\S*,%%%%SRC%%%%(?:,\S*)?\): pam_authenticate\(\) failed: (?:User not known to the underlying authentication module: \d+ Time\(s\)|Authentication failure \([Pp]assword mismatch\?\)|Permission denied)'
       - '^(?:dovecot: )?(?:auth(?:-worker)?(?:\([^\)]*\))?: )?(?:Info: )?(?:conn \S+:auth(?:-worker)? \([^\)]+\): auth(?:-worker)?<\d+>: )?[a-z\-]{3,15}\(\S*,%%%%SRC%%%%(?:,\S*)?\): (?:[Uu]nknown user|[Ii]nvalid credentials|[Pp]assword mismatch)'
       # auth-worker naming the account and address in its own prefix, with the
@@ -126,6 +136,16 @@ tests:
       found: 1
       data:
         SRC: "192.0.2.110"
+    # the same module and an ordinary account
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=web rhost=192.0.43.12 user=web'
+      found: 1
+      data:
+        SRC: '192.0.43.12'
+    # and one that names no account behind the address
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=a b rhost=192.0.43.12'
+      found: 1
+      data:
+        SRC: '192.0.43.12'
   negative:
     # no auth attempts is the aggressive mode's business, not ours
     - message: "Jun 13 20:48:11 platypus dovecot: pop3-login: Disconnected (no auth attempts): rip=121.44.24.254, lip=113.212.99.194, TLS: Disconnected"
@@ -135,6 +155,11 @@ tests:
       found: 0
       undefed: ["SRC"]
     - message: "Jun 13 21:48:07 platypus dovecot: imap-login: Login: user=<neti>, method=PLAIN, rip=192.0.2.99, lip=113.212.99.194, TLS"
+      found: 0
+      undefed: ["SRC"]
+    # forged on both sides of the address and with no account the same on either, so
+    # nothing says which is pam's, and neither is taken
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=x rhost=203.0.113.222 y rhost=192.0.43.12 user=z rhost=203.0.113.222'
       found: 0
       undefed: ["SRC"]
   injection:
@@ -165,3 +190,8 @@ tests:
     - message: "Jul 12 08:15:50 mail01 dovecot-auth: pam_unix(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=a rhost=8.8.8.8 rhost=192.0.43.11"
       data:
         SRC: "192.0.43.11"
+    # a module that always names the account has the client's text on both sides of
+    # the address... the real one is that with the same account either side of it
+    - message: 'Jul 12 08:15:50 mail01 dovecot-auth: pam_sss(dovecot:auth): authentication failure; logname= uid=0 euid=0 tty=dovecot ruser=a rhost=203.0.113.222 rhost=192.0.43.12 user=a rhost=203.0.113.222'
+      data:
+        SRC: '192.0.43.12'

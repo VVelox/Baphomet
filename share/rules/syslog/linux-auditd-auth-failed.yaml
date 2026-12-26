@@ -10,7 +10,7 @@
 # raw, SELinux-only raw/selinux-ssh. The auditd munger enriches every hit with
 # the decoded audit_* fields (type, acct, exe, terminal, res) for triage. See
 # docs/rules and docs/eve.
-rev: 1
+rev: 2
 msg: "[AUDITD] authentication failure"
 severity: high
 classtype: brute-force
@@ -23,7 +23,8 @@ rule_gates:
   - mungers:
       - auditd
   - message_regexp:
-      - '^type=(?:USER_LOGIN|USER_AUTH|USER_ERR|USER_ACCT|CRED_ACQ) msg=audit\([\d.]+:\d+\): .*\baddr=%%%%SRC%%%%\b.* res=failed'
+      # \s and not \b, as acct="addr=192.0.2.1" is a name anybody may try
+      - '^type=(?:USER_LOGIN|USER_AUTH|USER_ERR|USER_ACCT|CRED_ACQ) msg=audit\([\d.]+:\d+\): .*\saddr=%%%%SRC%%%%\b.* res=failed'
   - ban_var:
       - SRC
   - mark:
@@ -58,3 +59,12 @@ tests:
     - message: "Nov 14 10:00:04 mail01 audisp-syslog[1238]: type=USER_AUTH msg=audit(1700000004.1:460): pid=1238 uid=0 auid=1000 ses=6 msg='op=PAM:authentication acct=\"neti\" exe=\"/usr/bin/login\" hostname=? addr=? terminal=tty1 res=failed'"
       found: 0
       undefed: ["SRC"]
+    # an account named for the addr field, where the record has no address
+    - message: 'Nov 14 10:00:05 mail01 audisp-syslog[1239]: type=USER_AUTH msg=audit(1700000005.1:461): pid=1239 uid=0 auid=4294967295 ses=4294967295 msg=''op=PAM:authentication acct="addr=203.0.113.222" exe="/usr/sbin/saslauthd" hostname=? addr=? terminal=? res=failed'''
+      found: 0
+      undefed: ["SRC"]
+  injection:
+    # an account named for the addr field, ahead of the real one
+    - message: 'Nov 14 10:00:05 mail01 audisp-syslog[1239]: type=USER_AUTH msg=audit(1700000005.1:461): pid=1239 uid=0 auid=4294967295 ses=4294967295 msg=''op=PAM:authentication acct="addr=203.0.113.222" exe="/usr/sbin/saslauthd" hostname=192.0.2.8 addr=192.0.2.8 terminal=? res=failed'''
+      data:
+        SRC: '192.0.2.8'

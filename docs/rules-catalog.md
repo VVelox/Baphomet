@@ -264,7 +264,8 @@ daemons its daemon gate names.
 - `syslog/openvpn` :: OpenVPN auth/TLS handshake failures
   - daemon gate :: `openvpn` (needs `--syslog`)
 - `syslog/postgresql` :: PostgreSQL password auth failures
-  - daemon gate :: `postgres` (needs `log_line_prefix` with `%h`)
+  - daemon gate :: `postgres` (needs `log_line_prefix` to end in
+    `%h`)
 - `syslog/samba` :: Samba connection denials
   - daemon gate :: `smbd` (needs `logging = syslog`)
 - `syslog/rsyncd` :: rsync daemon module auth failures

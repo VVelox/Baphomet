@@ -14,7 +14,7 @@
 # allow_per_rule_thresholds... without that consent it counts like any
 # other hit, just under this rule's name. It re-brands as it counts, so
 # the branding never lapses by being read.
-rev: 5
+rev: 6
 msg: "[SSHD] the condemned returns... auth failure from a branded brute forcer"
 severity: critical
 classtype: brute-force
@@ -39,7 +39,10 @@ rule_gates:
       # an account that does hold " from "... the last one wins, and nothing may
       # follow the port and protocol for a forgery to hide in
       - '^(?:(?:error|fatal): (?:PAM: )?)?Failed \S+ for (?:invalid user )?.* from %%%%SRC%%%% port \d+ ssh\d*(?: \[preauth\])?\s*$'
-      - '^pam_[a-z0-9_]+\(sshd:auth\):\s+authentication failure;.*\brhost=%%%%SRC%%%%(?:\s+user=\S*)?\s*$'
+      # sshd tells pam no ruser, so the first rhost= is pam's own. some modules,
+      # pam_sss for one, name the account in user= whether or not there is one, and
+      # it is the client's to write, spaces and all, so nothing in it is read
+      - '^pam_[a-z0-9_]+\(sshd:auth\):\s+authentication failure;(?:\s+(?:logname|e?uid|tty)=\S*){0,4}\s+ruser=\S*\s+rhost=%%%%SRC%%%%(?:\s+user=.*)?\s*$'
   - marked:
       name: brute_force
       var: SRC
@@ -106,3 +109,11 @@ tests:
           key: "192.0.2.77"
       data:
         SRC: "192.0.2.77"
+    # pam_sss names the account in user= even for one that does not exist, so a
+    # forged rhost= can come after pam's own as well
+    - message: 'Jul 12 08:15:50 mail01 sshd[7113]: pam_sss(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.0.2.33 user=a rhost=203.0.113.222'
+      marks_before:
+        - name: brute_force
+          key: "192.0.2.33"
+      data:
+        SRC: '192.0.2.33'

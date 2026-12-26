@@ -16,7 +16,7 @@
 #
 # List AHEAD of syslog/openvpn: a domestic event is vetoed here without being
 # consumed, and falls through to be counted there exactly as before.
-rev: 3
+rev: 4
 msg: "[OPENVPN] authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -32,7 +32,7 @@ rule_gates:
       - '^%%%%SRC%%%%:\d+ \[(?<USER>[^\]]*)\] Peer Connection Initiated with \[AF_INET\d?\]'
       # and everything syslog/openvpn counts, verbatim
       - '^(?:[^/:]+/)?%%%%SRC%%%%:\d+ (?:TLS Auth Error:|VERIFY ERROR:|TLS Error: TLS handshake failed\b|SIGUSR1\[soft,connection-reset\] received\b|Decrypt packet error)'
-      - 'TLS Error: (?:incoming packet authentication failed|cannot locate HMAC in incoming packet|tls-crypt unwrapping failed) from \[AF_INET6?\]\s*%%%%SRC%%%%:\d+'
+      - '^(?:(?:[^/:]+/)?[\da-fA-F.:]+:\d+ )?TLS Error: (?:incoming packet authentication failed|cannot locate HMAC in incoming packet|tls-crypt unwrapping failed) from \[AF_INET6?\]\s*%%%%SRC%%%%:\d+'
   - country:
       isnot:
         - "%%%country_codes{home}%%%"
@@ -124,5 +124,10 @@ tests:
           "203.0.113.9": NL
         lists:
           home: [ US ]
+      found: 0
+      undefed: ["SRC"]
+    # a client's own peer info naming a failure of somebody else... it is no failure
+    # of anybody's
+    - message: 'Jul 12 08:15:50 mail01 openvpn[1234]: 192.0.2.250:4184 peer info: UV_X=TLS Error: incoming packet authentication failed from [AF_INET]203.0.113.222:1194'
       found: 0
       undefed: ["SRC"]

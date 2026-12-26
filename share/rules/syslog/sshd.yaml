@@ -3,7 +3,7 @@
 # normal mode, translated to Baphomet and simplified... the multi-line
 # machinery, the mode switching, and the nofail/forget tagging are all
 # dropped, so only lines that are themselves failures match.
-rev: 5
+rev: 6
 msg: "[SSHD] authentication failure / brute force"
 severity: high
 classtype: brute-force
@@ -28,11 +28,17 @@ rule_gates:
       - '^(?:(?:error|fatal): (?:PAM: )?)?Failed \S+ for (?:invalid user )?.* from %%%%SRC%%%% port \d+ ssh\d*(?: \[preauth\])?\s*$'
       - '^(?:(?:error|fatal): (?:PAM: )?)?maximum authentication attempts exceeded for .* from %%%%SRC%%%%(?: port \d+)?(?: ssh\d*)?(?: \[preauth\])?\s*$'
       - '^(?:(?:error|fatal): (?:PAM: )?)?User not known to the underlying authentication module for .*? from %%%%SRC%%%%(?: port \d+)?(?: \[preauth\])?\s*$'
-      - '^Disconnecting(?: from)? (?:invalid|authenticating) user \S+ %%%%SRC%%%%(?: port \d+)?:\s*Change of username or service not allowed:\s*.*\[preauth\]\s*$'
+      # the account is on the line twice, on either side of the address, so one
+      # holding this same text leaves nothing to say which copy is sshd's... such a
+      # line is refused, its "Invalid user" line being counted all the same
+      - '^(?!.*Change of username or service not allowed.*Change of username or service not allowed)Disconnecting(?: from)? (?:invalid|authenticating) user .* %%%%SRC%%%%(?: port \d+)?:\s*Change of username or service not allowed:\s*.*\[preauth\]\s*$'
       - '^(?:(?:error|fatal): (?:PAM: )?)?User \S+ from %%%%SRC%%%% not allowed because'
       - '^(?:(?:error|fatal): (?:PAM: )?)?ROOT LOGIN REFUSED.* FROM %%%%SRC%%%%(?: (?:port \d+|\[preauth\])){0,2}\s*$'
       - '^(?:(?:error|fatal): (?:PAM: )?)?refused connect from \S+ \(%%%%SRC%%%%\)'
-      - '^pam_[a-z0-9_]+\(sshd:auth\):\s+authentication failure;.*\brhost=%%%%SRC%%%%(?:\s+user=\S*)?\s*$'
+      # sshd tells pam no ruser, so the first rhost= is pam's own. some modules,
+      # pam_sss for one, name the account in user= whether or not there is one, and
+      # it is the client's to write, spaces and all, so nothing in it is read
+      - '^pam_[a-z0-9_]+\(sshd:auth\):\s+authentication failure;(?:\s+(?:logname|e?uid|tty)=\S*){0,4}\s+ruser=\S*\s+rhost=%%%%SRC%%%%(?:\s+user=.*)?\s*$'
       - '^(?:(?:error|fatal): )?Received disconnect from %%%%SRC%%%%(?: port \d+)?:\s*3: .*Auth fail'
       - '^Did not receive identification string from %%%%SRC%%%%'
       - '^Bad protocol version identification .* from %%%%SRC%%%%(?: port \d+)?\s*$'
@@ -146,6 +152,11 @@ tests:
     - message: "Jul 12 08:15:50 mail01 sshd[4669]: Failed publickey for x from 203.0.113.222 port 1 ssh2: RSA SHA256:a from 192.0.2.77 port 4444 ssh2: RSA SHA256:v3dpapGleDaUKf4V1vKyR9ZyUgjaJAmoCTcb2PLljI"
       found: 0
       undefed: ["SRC"]
+    # an account holding this whole message ahead of the real address. Another could
+    # hold it behind, so nothing says which is sshd's, and neither is taken
+    - message: 'Jul 12 08:15:50 mail01 sshd[5672]: Disconnecting invalid user x 203.0.113.222 port 1: Change of username or service not allowed:  192.0.2.118 port 44004: Change of username or service not allowed: (x,ssh-connection) -> (user,ssh-connection) [preauth]'
+      found: 0
+      undefed: ["SRC"]
   injection:
     # An account name is attacker chosen and may hold spaces, so a login as
     # "moth3r from 203.0.113.222" forges a second "from <addr>" ahead of the
@@ -182,3 +193,12 @@ tests:
     - message: "Jul 12 08:15:50 mail01 sshd[1328]: error: PAM: User not known to the underlying authentication module for illegal user x from 203.0.113.222 from 192.0.2.77 "
       data:
         SRC: "192.0.2.77"
+    # pam_sss names the account in user= even for one that does not exist, so a
+    # forged rhost= can come after pam's own as well
+    - message: 'Jul 12 08:15:50 mail01 sshd[7113]: pam_sss(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.0.2.33 user=a rhost=203.0.113.222'
+      data:
+        SRC: '192.0.2.33'
+    # an account holding an address and a port, spaces and all
+    - message: 'Jul 12 08:15:50 mail01 sshd[5672]: Disconnecting invalid user x 203.0.113.222 port 1: 192.0.2.118 port 44004: Change of username or service not allowed: (x 203.0.113.222 port 1:,ssh-connection) -> (user,ssh-connection) [preauth]'
+      data:
+        SRC: '192.0.2.118'

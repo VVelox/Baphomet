@@ -12,7 +12,7 @@
 # List AHEAD of syslog/courier-auth and syslog/courier-breach: a domestic
 # event is vetoed here without being consumed, and falls through to be counted
 # there exactly as before.
-rev: 1
+rev: 2
 msg: "[COURIER] authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -23,7 +23,9 @@ rule_gates:
       - '//^(?:courier)?(?:imapd?|pop3d?)(?:login)?(?:-ssl)?$//'
   - message_regexp:
       # success and failure in one shape... the FAILED is the only difference
-      - '^LOGIN(?: FAILED)?, (?:(?!ip=)\w+=[^,]*, )*ip=\[(?:::ffff:)?%%%%SRC%%%%\]'
+      # the account is the client's to write and may hold a ", ip=[...]" of its own,
+      # so the last ip= is the one taken, nothing after it being the client's
+      - '^LOGIN(?: FAILED)?, (?:.*, )?ip=\[(?:::ffff:)?%%%%SRC%%%%\](?:, (?!ip=)\w+=(?:\[[^\]]*\]|[^,\[\]]*))*\s*$'
   - country:
       isnot:
         - "%%%country_codes{home}%%%"
@@ -96,3 +98,13 @@ tests:
           home: [ US ]
       found: 0
       undefed: ["SRC"]
+  injection:
+    # an account holding an ip= of its own ahead of the real one
+    - message: 'Jul 12 08:15:50 mail01 imapd: LOGIN FAILED, user=a, ip=[203.0.113.222], ip=[::ffff:192.0.2.6]'
+      geo:
+        countries:
+          "192.0.2.6": NL
+        lists:
+          home: [ US ]
+      data:
+        SRC: '192.0.2.6'

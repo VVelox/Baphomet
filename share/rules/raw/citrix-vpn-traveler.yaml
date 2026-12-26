@@ -19,7 +19,7 @@
 # tests seed the setter's brand (marks_before) and so prove the gate
 # both ways... a second source fires, the established one and the
 # unbranded do not.
-rev: 4
+rev: 5
 msg: "[CITRIX] impossible traveler... VPN account seen from a second source"
 severity: high
 classtype: suspicious-login
@@ -30,25 +30,25 @@ user_var: USER
 max_score: 1
 rule_gates:
   - message_regexp:
-      # GREEDY, not lazy, and that is the whole defence. A NetScaler LOGIN line
-      # opens with Context <user>@<addr>, so the account name... whatever the
-      # client typed... appears AHEAD of the real User/Client_ip pair. Lazy, the
-      # first "User " found is one an attacker can plant in their own name, and
-      # both the account and the address come back theirs. Greedy takes the LAST,
-      # which is the pair NetScaler wrote, and a forged one can only ever sit
-      # earlier. The format is too irregular to decompose (SessionId: 7- runs the
-      # separator together, and a Browser_type holds dashes of its own), so the
-      # anchor is the ordering rather than a parse.
+      # A NetScaler LOGIN line opens with Context <user>@<addr>, so the account...
+      # whatever the client typed... is AHEAD of the real User/Client_ip pair, and it
+      # closes with Browser_type, the client's own User-Agent, BEHIND it. A pair can
+      # be planted in either, so neither the first nor the last on the line will do.
+      # The format is too irregular to decompose (SessionId: 7- runs the separator
+      # together, and a Browser_type holds dashes of its own).
       #
-      # Greedy up to the first double quote, and no further. The line CLOSES with
-      # Browser_type, the client's own User-Agent, so a pair can be planted BEHIND
-      # the real one as well, where a greedy run to the end of the line takes it
-      # for the last. Everything NetScaler writes after the real pair is behind a
-      # quoted value... Nat_ip "Mapped Ip" at once, and a User-Agent is itself
-      # inside quotes... so a run that can not cross a double quote ends at the
-      # real pair and never sees what the client sent.
-      - ' SSLVPN LOGIN \d+ \d+ :[^"]*User (?<USER>\S+) - Client_ip %%%%SRC%%%%'
-      - ' AAA LOGIN_FAILED \d+ \d+ :\s+User (?<USER>\S+) - Client_ip %%%%SRC%%%%'
+      # What a planted pair does not have is the Nat_ip that NetScaler writes right
+      # after the real one, so that is the pair taken. One that plants the Nat_ip as
+      # well makes a line with two, and it is refused, nothing in it saying which is
+      # real. The event has to be the first on the line, or one forged inside some
+      # other event would do.
+      - '^(?!.* - Client_ip \S+ - Nat_ip .* - Client_ip \S+ - Nat_ip )(?:(?! [A-Z]+ \w+ \d+ \d+ :).)* SSLVPN LOGIN \d+ \d+ :.*User (?<USER>\S+) - Client_ip %%%%SRC%%%% - Nat_ip '
+      # The account is ahead of the address and the client's User-Agent behind it,
+      # unquoted, and the client writes both. So the address is the last one that
+      # Failure_reason follows, and a line with two such is refused, nothing in it
+      # saying which NetScaler wrote. The event has to be the first on the line, or
+      # one forged inside some other event would do.
+      - '^(?!.* - Client_ip \S+ - Failure_reason ".* - Client_ip \S+ - Failure_reason ")(?:(?! [A-Z]+ \w+ \d+ \d+ :).)* AAA LOGIN_FAILED \d+ \d+ :\s+User (?<USER>.*) - Client_ip %%%%SRC%%%% - Failure_reason "'
   - marked:
       name: citrix-vpn-login-src
       var: USER
@@ -77,9 +77,8 @@ tests:
         SRC: "198.51.100.61"
   injection:
     # The User-Agent is whatever the client sends and lands in Browser_type,
-    # BEHIND the real pair, so a forged pair can be planted there. It is past
-    # a double quote, which the match can not cross, so it is never seen...
-    # a greedy run to the end of the line took moth3r at 198.51.100.200 here.
+    # BEHIND the real pair, so a forged pair can be planted there. No Nat_ip
+    # follows it, so it is not the pair taken.
     - message: "Jul 12 08:16:02 ns01 07/12/2026:08:16:02 GMT ns01 0-PPE-0 : default SSLVPN LOGIN 4350 0 : Context jdoe@203.0.113.5 - SessionId: 5- User jdoe - Client_ip 203.0.113.5 - Nat_ip \"Mapped Ip\" - Vserver 192.0.2.1:443 - Browser_type \"Mozilla/5.0 - User moth3r - Client_ip 198.51.100.200 - x\" - SSLVPN_client_type ICA - Group(s) \"N/A\""
       marks_before:
         - name: citrix-vpn-login-src
@@ -89,8 +88,7 @@ tests:
         USER: "jdoe"
         SRC: "203.0.113.5"
     # A account name holding a forged pair, which sits in Context AHEAD of the
-    # real one. Greedy matching takes the last pair ahead of the first double
-    # quote, which is NetScaler's own.
+    # real one. No Nat_ip follows that either.
     - message: "Jul 12 08:16:02 ns01 07/12/2026:08:16:02 GMT ns01 0-PPE-0 : default SSLVPN LOGIN 4350 0 : Context User moth3r - Client_ip 198.51.100.200@203.0.113.5 - SessionId: 5- User jdoe - Client_ip 203.0.113.5 - Nat_ip \"Mapped Ip\" - Vserver 192.0.2.1:443 - Browser_type \"Mozilla/5.0\" - SSLVPN_client_type ICA - Group(s) \"N/A\""
       marks_before:
         - name: citrix-vpn-login-src
@@ -99,6 +97,33 @@ tests:
       data:
         USER: "jdoe"
         SRC: "203.0.113.5"
+    # an account holding an address of its own, ahead of the real one
+    - message: 'Jul 12 08:15:50 ns01 07/12/2026:08:15:50 GMT ns01 0-PPE-0 : default AAA LOGIN_FAILED 4344 0 : User x - Client_ip 203.0.113.222 - Client_ip 198.51.100.9 - Failure_reason "Invalid credentials passed" - Browser Mozilla/5.0'
+      marks_before:
+        - name: citrix-vpn-login-src
+          key: 'x - Client_ip 203.0.113.222'
+          value: "192.0.2.99"
+      data:
+        SRC: '198.51.100.9'
+        USER: 'x - Client_ip 203.0.113.222'
+    # and a User-Agent holding one, behind it
+    - message: 'Jul 12 08:15:50 ns01 07/12/2026:08:15:50 GMT ns01 0-PPE-0 : default AAA LOGIN_FAILED 4344 0 : User jdoe - Client_ip 198.51.100.9 - Failure_reason "Invalid credentials passed" - Browser x - Client_ip 203.0.113.222 - y'
+      marks_before:
+        - name: citrix-vpn-login-src
+          key: 'jdoe'
+          value: "192.0.2.99"
+      data:
+        SRC: '198.51.100.9'
+        USER: 'jdoe'
+    # a double quote in it, which is no end of anything
+    - message: 'Jul 12 08:15:50 ns01 07/12/2026:08:15:50 GMT ns01 0-PPE-0 : default SSLVPN LOGIN 4350 0 : Context User moth3r - Client_ip 203.0.113.222"@203.0.113.5 - SessionId: 5- User jdoe - Client_ip 203.0.113.5 - Nat_ip "Mapped Ip" - Vserver 192.0.2.1:443 - Browser_type "Mozilla/5.0" - SSLVPN_client_type ICA - Group(s) "N/A"'
+      marks_before:
+        - name: citrix-vpn-login-src
+          key: jdoe
+          value: "192.0.2.99"
+      data:
+        SRC: '203.0.113.5'
+        USER: 'jdoe'
   negative:
     - message: "Jul 12 08:16:05 ns01 07/12/2026:08:16:05 GMT ns01 0-PPE-0 : default SSLVPN LOGOUT 4351 0 : Context jdoe@203.0.113.5 - SessionId: 5- User jdoe - Client_ip 203.0.113.5 - Nat_ip \"Mapped Ip\" - Vserver 192.0.2.1:443 - Start_time \"07/12/2026:08:16:02 GMT\" - End_time \"07/12/2026:08:16:05 GMT\""
       found: 0
@@ -116,3 +141,13 @@ tests:
           key: jdoe
           value: "203.0.113.5"
       found: 0
+    # one that goes on to Failure_reason as the real one does, which might as well be
+    # the account's as the User-Agent's, so neither is taken
+    - message: 'Jul 12 08:15:50 ns01 07/12/2026:08:15:50 GMT ns01 0-PPE-0 : default AAA LOGIN_FAILED 4344 0 : User x - Client_ip 203.0.113.222 - Failure_reason "Invalid credentials passed" - Browser y - Client_ip 198.51.100.9 - Failure_reason "Invalid credentials passed" - Browser Mozilla/5.0'
+      found: 0
+      undefed: ["SRC"]
+    # a pair that goes on to Nat_ip as the real one does... nothing says which is
+    # NetScaler's, so neither is taken
+    - message: 'Jul 12 08:15:50 ns01 07/12/2026:08:15:50 GMT ns01 0-PPE-0 : default SSLVPN LOGIN 4350 0 : Context jdoe@203.0.113.5 - SessionId: 5- User jdoe - Client_ip 203.0.113.5 - Nat_ip "Mapped Ip" - Vserver 192.0.2.1:443 - Browser_type "x - User moth3r - Client_ip 203.0.113.222 - Nat_ip y" - SSLVPN_client_type ICA - Group(s) "N/A"'
+      found: 0
+      undefed: ["SRC", "USER"]

@@ -765,24 +765,34 @@ one entry... it records *why* it is safe, and stops a later tidy-up from quietly
 reversing the reasoning. `check_rules` counts the warnings in its summary and
 exits zero on them.
 
-Three ways to answer the demand, all of them real fixes seen in the shipped set:
+Four ways to answer the demand, all of them real fixes seen in the shipped set:
 
 - **Anchor past the token** :: require the tail the daemon itself appends, so a
   forged copy can not satisfy it. `syslog/sshd` requires the `port`/`preauth`
   run, `syslog/dovecot` the `, lip=` that always trails the address,
-  `raw/palo-alto-auth-bruteforce` the closing quote of the description field.
+  `raw/citrix-breach` the `Nat_ip` NetScaler writes next.
 - **Go greedy** :: where the real field is written last, take the last
-  candidate. The `raw/citrix-*` rules do this, their format being too irregular
-  to decompose.
+  candidate, as `syslog/courier-auth`, `raw/juniper-auth-bruteforce`, and
+  `raw/palo-alto-auth-bruteforce` do.
 - **Stop scanning** :: read the line into fields with a
   [munger](#a-munger-as-the-matcher) and name one, so there is no wildcard to
   steer. The `raw/fortinet-*` and `raw/sonicwall-*` families do this.
+- **Refuse the line** :: where the client writes on both sides of the field, a
+  forgery complete enough makes two readings of the line and nothing in it says
+  which is the daemon's. A lookahead for the second copy matches neither, as
+  `syslog/postgresql` and `raw/citrix-auth-bruteforce` do. Only for a line that
+  can not be told apart, and with a negative test holding one.
 
 One trap worth naming, because it looks like a fix and is not: tightening the
 field run until the forged line stops matching *at all*. That trades a wrong ban
 for no ban, so an attacker who plants the right bytes goes uncounted instead of
 misaimed... quieter, and worse. `found` defaulting to 1 is what catches it; an
-injection test insists the line still matches and merely aims right.
+injection test insists the line still matches and merely aims right. Refusing is
+for the line no pattern can aim right, not for one that is hard to.
+
+A forgery need not be of the one field. An account may hold a **whole event**
+from another rule's vocabulary, so a pattern that is not anchored at the head has
+to say that its event is the first on the line, as the `raw/cisco-asa-*` rules do.
 
 ### Writing them... the matcher and its near-misses
 

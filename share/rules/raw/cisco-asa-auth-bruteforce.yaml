@@ -13,7 +13,7 @@
 # behind Sagan's ten-in-five-minutes gate, so here it would ban the
 # merely diligent. The brand is set so raw/cisco-asa-breach and the rest
 # of the standard-vocabulary readers see a hammering source.
-rev: 1
+rev: 2
 msg: "[CISCO-ASA] authentication brute force"
 severity: high
 classtype: brute-force
@@ -22,9 +22,11 @@ references:
 src_ip_var: SRC
 rule_gates:
   - message_regexp:
-      - '%(?:ASA|PIX|FWSM)-\d-113005: AAA user authentication Rejected\s*:.* user IP = %%%%SRC%%%%'
-      - '%(?:ASA|PIX|FWSM)-\d-605004: Login denied from %%%%SRC%%%%/\d+'
-      - '%(?:ASA|PIX|FWSM)-\d-710003: (?:TCP|UDP) access denied by ACL from %%%%SRC%%%%/\d+'
+      # The message id has to be the first on the line. An account or a file name is
+      # the client's to write, and may hold a whole event of its own.
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-113005: AAA user authentication Rejected\s*:.* user IP = %%%%SRC%%%%'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-605004: Login denied from %%%%SRC%%%%/\d+'
+      - '^(?:(?!%(?:ASA|PIX|FWSM)-).)*%(?:ASA|PIX|FWSM)-\d-710003: (?:TCP|UDP) access denied by ACL from %%%%SRC%%%%/\d+'
   - ban_var:
       - SRC
   - mark:
@@ -54,3 +56,13 @@ tests:
     - message: 'Jul 12 08:20:01 fw01 %ASA-6-113004: AAA user authentication Successful : server = 10.1.1.10 : user = admin'
       found: 0
       undefed: ["SRC"]
+  injection:
+    # a whole event written as the account of another, which is not the first on the
+    # line
+    - message: 'Jul 12 08:15:50 fw01 %ASA-6-605004: Login denied from 192.0.2.5/51294 to outside:203.0.113.10/ssh for user "%ASA-6-113005: AAA user authentication Rejected: user IP = 203.0.113.222"'
+      data:
+        SRC: '192.0.2.5'
+    # an account holding a user IP of its own
+    - message: 'Jul 12 08:15:50 fw01 %ASA-6-113005: AAA user authentication Rejected : reason = AAA failure : server = 10.1.1.10 : user = x : user IP = 203.0.113.222 : user IP = 192.0.2.5'
+      data:
+        SRC: '192.0.2.5'

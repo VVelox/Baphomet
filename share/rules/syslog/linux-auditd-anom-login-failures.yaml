@@ -7,7 +7,7 @@
 # A record with no address (addr=?) is a local lockout and is left alone. The
 # auditd munger enriches the hit with the decoded audit_* fields. See
 # docs/rules and docs/eve.
-rev: 1
+rev: 2
 msg: "[AUDITD] login-failure anomaly... account threshold crossed"
 severity: critical
 classtype: brute-force
@@ -20,7 +20,8 @@ rule_gates:
   - mungers:
       - auditd
   - message_regexp:
-      - '^type=ANOM_LOGIN_FAILURES msg=audit\([\d.]+:\d+\): .*\baddr=%%%%SRC%%%%\b'
+      # \s and not \b, as acct="addr=192.0.2.1" is a name anybody may try
+      - '^type=ANOM_LOGIN_FAILURES msg=audit\([\d.]+:\d+\): .*\saddr=%%%%SRC%%%%\b'
   - ban_var:
       - SRC
   - mark:
@@ -39,3 +40,12 @@ tests:
     - message: "Nov 14 10:05:01 mail01 audisp-syslog[1301]: type=ANOM_LOGIN_FAILURES msg=audit(1700000101.1:501): pid=1 uid=0 auid=1000 ses=4 msg='op=pam_faillock acct=\"neti\" exe=\"/usr/bin/login\" hostname=? addr=? terminal=tty1 res=failed'"
       found: 0
       undefed: ["SRC"]
+    # an account named for the addr field, where the record has no address
+    - message: 'Nov 14 10:00:05 mail01 audisp-syslog[1239]: type=ANOM_LOGIN_FAILURES msg=audit(1700000005.1:461): pid=1239 uid=0 auid=4294967295 ses=4294967295 msg=''op=PAM:authentication acct="addr=203.0.113.222" exe="/usr/sbin/saslauthd" hostname=? addr=? terminal=? res=failed'''
+      found: 0
+      undefed: ["SRC"]
+  injection:
+    # an account named for the addr field, ahead of the real one
+    - message: 'Nov 14 10:00:05 mail01 audisp-syslog[1239]: type=ANOM_LOGIN_FAILURES msg=audit(1700000005.1:461): pid=1239 uid=0 auid=4294967295 ses=4294967295 msg=''op=PAM:authentication acct="addr=203.0.113.222" exe="/usr/sbin/saslauthd" hostname=192.0.2.8 addr=192.0.2.8 terminal=? res=failed'''
+      data:
+        SRC: '192.0.2.8'

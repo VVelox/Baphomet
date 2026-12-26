@@ -10,12 +10,14 @@
 # cn may hold no ":" or "/", which keeps the optional cn from reaching past
 # the real <ip>:<port> to a "/" later in the line... a VERIFY ERROR names the
 # client's unverified certificate subject, and that is the client's to write.
-# The pre-auth TLS errors name the address after `from [AF_INET]` instead.
+# The pre-auth TLS errors name the address after `from [AF_INET]` instead, and
+# only at the head of the message or right after that prefix... a client's own
+# `peer info: UV_...` values are logged further along a line, and may say anything.
 #
 # SIGUSR1[soft,connection-reset] is any TCP client dropping mid-session, so a
 # roaming laptop raises it too. fail2ban counts it for the bad-packet-length
 # attack that ends in it; leave max_score with room for honest reconnects.
-rev: 4
+rev: 5
 msg: "[OPENVPN] auth / TLS handshake failure"
 severity: high
 classtype: brute-force
@@ -27,7 +29,7 @@ rule_gates:
       - //^(?:openvpn|ovpn)(?:[-_@]\w+)?$//
   - message_regexp:
       - '^(?:[^/:]+/)?%%%%SRC%%%%:\d+ (?:TLS Auth Error:|VERIFY ERROR:|TLS Error: TLS handshake failed\b|SIGUSR1\[soft,connection-reset\] received\b|Decrypt packet error)'
-      - 'TLS Error: (?:incoming packet authentication failed|cannot locate HMAC in incoming packet|tls-crypt unwrapping failed) from \[AF_INET6?\]\s*%%%%SRC%%%%:\d+'
+      - '^(?:(?:[^/:]+/)?[\da-fA-F.:]+:\d+ )?TLS Error: (?:incoming packet authentication failed|cannot locate HMAC in incoming packet|tls-crypt unwrapping failed) from \[AF_INET6?\]\s*%%%%SRC%%%%:\d+'
   - ban_var:
       - SRC
   - mark:
@@ -86,6 +88,11 @@ tests:
       found: 1
       data:
         SRC: "198.51.100.31"
+    # the same failure behind the peer prefix
+    - message: 'Jul 12 08:15:50 mail01 openvpn[1234]: 198.51.100.32:1194 TLS Error: tls-crypt unwrapping failed from [AF_INET]198.51.100.32:1194'
+      found: 1
+      data:
+        SRC: '198.51.100.32'
   negative:
     - message: "Jul 14 08:16:00 vpngw openvpn[1234]: 203.0.113.10:56010 [client1] Peer Connection Initiated with [AF_INET]203.0.113.10:56010"
       found: 0
@@ -94,6 +101,11 @@ tests:
       found: 0
       undefed: ["SRC"]
     - message: "Jul 14 08:16:00 vpngw sshd[1]: 203.0.113.10:56010 Decrypt packet error: packet HMAC authentication failed"
+      found: 0
+      undefed: ["SRC"]
+    # a client's own peer info naming a failure of somebody else... it is no failure
+    # of anybody's
+    - message: 'Jul 12 08:15:50 mail01 openvpn[1234]: 192.0.2.250:4184 peer info: UV_X=TLS Error: incoming packet authentication failed from [AF_INET]203.0.113.222:1194'
       found: 0
       undefed: ["SRC"]
   injection:

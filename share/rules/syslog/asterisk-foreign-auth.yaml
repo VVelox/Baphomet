@@ -30,7 +30,7 @@
 #
 # Read the traveler risk before turning this on: an extension registering from
 # abroad is banished by its own successful registration, mid-call.
-rev: 2
+rev: 3
 msg: "[ASTERISK] authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -45,13 +45,20 @@ rule_gates:
       - asterisk
   - message_regexp:
       # the success... the same security-event format, one more name in the set
-      - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? SecurityEvent="SuccessfulAuth"(?:(?:,(?!RemoteAddress=)\w+="[^"]*")*|.*?),RemoteAddress="IPV[46]/[^/"]+/%%%%SRC%%%%/\d+"(?:,(?!RemoteAddress=)\w+="[^"]*")*$'
+      - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? SecurityEvent="SuccessfulAuth".*,RemoteAddress="IPV[46]/[^/"]+/%%%%SRC%%%%/\d+"(?:,(?!RemoteAddress=)\w+="[^"]*")*$'
       # and everything syslog/asterisk counts, verbatim
       - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? Registration from ''[^'']*'' failed for ''\[?%%%%SRC%%%%\]?(?::\d+)?'' - (?:Wrong password|Username/auth name mismatch|No matching peer found|Not a local domain|Device does not match ACL|Peer is not supposed to register|ACL error \(permit/deny\))$'
       - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? Call (?:from ''[^'']*'' )?\((?:(?:TCP|UDP):)?\[?%%%%SRC%%%%\]?:\d+\) to extension ''[^'']*'' rejected because extension not found in context'
       - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? (?:Host )?%%%%SRC%%%% (?:failed (?:to authenticate\b|MD5 authentication\b)|tried to authenticate with nonexistent user\b)'
       - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? No registration for peer ''[^'']*'' \(from %%%%SRC%%%%\)$'
-      - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? SecurityEvent="(?:FailedACL|InvalidAccountID|ChallengeResponseFailed|InvalidPassword)"(?:(?:,(?!RemoteAddress=)\w+="[^"]*")*|.*?),RemoteAddress="IPV[46]/[^/"]+/%%%%SRC%%%%/\d+"(?:,(?!RemoteAddress=)\w+="[^"]*")*$'
+      # Asterisk does not escape a quote, so a field the client wrote may hold a
+      # RemoteAddress of its own... the account and the call id are ahead of the
+      # real one, and the digest response behind it. The only one on a line is
+      # Asterisk's. With more, the last is where the event has nothing of the
+      # client's behind it, and for the two that do the line is refused, nothing in
+      # it saying which is real.
+      - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? SecurityEvent="(?:FailedACL|InvalidAccountID|ChallengeResponseFailed|InvalidPassword)"(?:(?!RemoteAddress=").)*,RemoteAddress="IPV[46]/[^/"]+/%%%%SRC%%%%/\d+"(?!.*RemoteAddress=")'
+      - '^(?:NOTICE|SECURITY|WARNING)\s*\[\d+\]:?(?:\[C-[\da-f]*\])?:? [^:]+:\d*(?:(?: in)? [^:]+:)? SecurityEvent="(?:FailedACL|InvalidAccountID)".*,RemoteAddress="IPV[46]/[^/"]+/%%%%SRC%%%%/\d+"(?:,(?!RemoteAddress=)\w+="[^"]*")*$'
   - country:
       isnot:
         - "%%%country_codes{home}%%%"
@@ -159,3 +166,27 @@ tests:
     - message: "Jul 12 08:16:03 pbx01 asterisk[3308]: NOTICE[3308] chan_sip.c: Peer '1001' is now Reachable. (12ms / 2000ms)"
       found: 0
       undefed: ["SRC"]
+    # a RemoteAddress in the digest response, behind asterisk's own. The account could
+    # hold one ahead of it, so nothing says which is real, and neither is taken
+    - message: 'Jul 12 08:15:50 mail01 asterisk[123]: SECURITY[6988] res_security_log.c: SecurityEvent="ChallengeResponseFailed",EventTV="2015-05-25T07:21:48.275+0300",Severity="Error",Service="PJSIP",EventVersion="1",AccountID="700",SessionID="0x1",LocalAddress="IPV4/UDP/198.51.100.1/5060",RemoteAddress="IPV4/UDP/192.0.2.15/5061",Challenge="abc",Response="x",RemoteAddress="IPV4/UDP/203.0.113.222/1",ExpectedResponse=""'
+      found: 0
+      undefed: ["SRC"]
+  injection:
+    # a stray quote in the digest response, which asterisk does not escape
+    - message: 'Jul 12 08:15:50 mail01 asterisk[123]: SECURITY[6988] res_security_log.c: SecurityEvent="ChallengeResponseFailed",EventTV="2015-05-25T07:21:48.275+0300",Severity="Error",Service="PJSIP",EventVersion="1",AccountID="700",SessionID="0x1",LocalAddress="IPV4/UDP/198.51.100.1/5060",RemoteAddress="IPV4/UDP/192.0.2.15/5061",Challenge="abc",Response="x"y",ExpectedResponse=""'
+      geo:
+        countries:
+          "192.0.2.15": NL
+        lists:
+          home: [ US ]
+      data:
+        SRC: '192.0.2.15'
+    # a RemoteAddress in the account of one that worked, ahead of asterisk's own
+    - message: 'Jul 12 08:15:50 mail01 asterisk[123]: SECURITY[6988] res_security_log.c: SecurityEvent="SuccessfulAuth",EventTV="2015-05-25T07:21:48.275+0300",Severity="Error",Service="PJSIP",EventVersion="1",AccountID="x",RemoteAddress="IPV4/UDP/203.0.113.222/1",SessionID="0x1",LocalAddress="IPV4/UDP/198.51.100.1/5060",RemoteAddress="IPV4/UDP/192.0.2.15/5061",UsingPassword="1"'
+      geo:
+        countries:
+          "192.0.2.15": NL
+        lists:
+          home: [ US ]
+      data:
+        SRC: '192.0.2.15'

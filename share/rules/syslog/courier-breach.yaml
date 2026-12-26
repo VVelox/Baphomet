@@ -10,7 +10,7 @@
 # between them does not matter. The embedded tests seed the brands
 # (marks_before) and so prove the gate both ways... a branded source
 # fires, the unbranded does not.
-rev: 2
+rev: 3
 msg: "[COURIER] the condemned walked in... login success from a branded source"
 severity: critical
 classtype: successful-user
@@ -20,7 +20,9 @@ rule_gates:
   - daemons:
       - '//^(?:courier)?(?:imapd?|pop3d?)(?:login)?(?:-ssl)?$//'
   - message_regexp:
-      - '^LOGIN, (?:(?!ip=)\w+=[^,]*, )*ip=\[(?:::ffff:)?%%%%SRC%%%%\]'
+      # the account is the client's to write and may hold a ", ip=[...]" of its own,
+      # so the last ip= is the one taken, nothing after it being the client's
+      - '^LOGIN, (?:.*, )?ip=\[(?:::ffff:)?%%%%SRC%%%%\](?:, (?!ip=)\w+=(?:\[[^\]]*\]|[^,\[\]]*))*\s*$'
   - marked:
       names: [ brute_force, recon, exploit_attempt, honeypot ]
       var: SRC
@@ -53,3 +55,11 @@ tests:
     # the gate vetoes
     - message: "Jul 12 08:25:49 mail01 pop3d-ssl: LOGIN, user=moth3r, ip=[192.0.2.71], port=[41843]"
       found: 0
+  injection:
+    # an account holding an ip= of its own ahead of the real one
+    - message: 'Jul 12 08:15:50 mail01 imapd: LOGIN, user=a, ip=[203.0.113.222], ip=[::ffff:192.0.2.72], port=[41842], protocol=IMAP'
+      marks_before:
+        - name: brute_force
+          key: "192.0.2.72"
+      data:
+        SRC: '192.0.2.72'

@@ -12,7 +12,7 @@
 # makes one completed sequence the alert where the watcher sets
 # allow_per_rule_thresholds... with out that consent the watcher's own
 # threshold applies, in completed sequences.
-rev: 2
+rev: 3
 msg: "[SSHD] brute force succeeded... possible credential compromise"
 severity: critical
 classtype: successful-user
@@ -30,7 +30,9 @@ rule_gates:
       per: [ SRC ]
       stages:
         - message_regexp:
-            - '^Failed (?:password|keyboard-interactive\S*) for (?:invalid user )?(?<USER>\S+) from %%%%SRC%%%%'
+            # an account may hold a " from <addr>" of its own, so the last is taken
+            # and nothing may follow the port and protocol, as syslog/sshd has it
+            - '^Failed (?:password|keyboard-interactive\S*) for (?:invalid user )?(?<USER>.*) from %%%%SRC%%%% port \d+ ssh\d*(?: \[preauth\])?\s*$'
           count: 5
           within: 300
         - message_regexp:
@@ -69,6 +71,18 @@ tests:
         # enriched from the completing publickey Accepted line
         ssh_method: "publickey"
         ssh_src_ip: "192.0.2.8"
+    # an account with a space in it is counted against its own source
+    - messages:
+        - 'Jul 12 08:15:50 mail01 sshd[820]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 40 ssh2'
+        - 'Jul 12 08:15:51 mail01 sshd[821]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 41 ssh2'
+        - 'Jul 12 08:15:52 mail01 sshd[822]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 42 ssh2'
+        - 'Jul 12 08:15:53 mail01 sshd[823]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 43 ssh2'
+        - 'Jul 12 08:15:54 mail01 sshd[824]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 44 ssh2'
+        - 'Jul 12 08:15:57 mail01 sshd[8300]: Accepted password for neti from 203.0.113.5 port 4716 ssh2'
+      found: 1
+      data:
+        SRC: "203.0.113.5"
+        USER: "neti"
   negative:
     # an ssh agent walking its keyring is not a brute force
     - messages:
@@ -98,4 +112,14 @@ tests:
       found: 0
     # failures alone are syslog/sshd's business, not this rule's
     - message: "Jul 12 08:15:50 mail01 sshd[7278]: Failed password for root from 192.0.2.13 port 4711 ssh2"
+      found: 0
+    # an account that names a address, tried five times... the failures are not
+    # that address's, so its own login after them completes nothing
+    - messages:
+        - 'Jul 12 08:15:50 mail01 sshd[820]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 40 ssh2'
+        - 'Jul 12 08:15:51 mail01 sshd[821]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 41 ssh2'
+        - 'Jul 12 08:15:52 mail01 sshd[822]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 42 ssh2'
+        - 'Jul 12 08:15:53 mail01 sshd[823]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 43 ssh2'
+        - 'Jul 12 08:15:54 mail01 sshd[824]: Failed password for invalid user x from 203.0.113.222 port 1 y from 203.0.113.5 port 44 ssh2'
+        - 'Jul 12 08:15:57 mail01 sshd[8300]: Accepted password for neti from 203.0.113.222 port 4716 ssh2'
       found: 0
