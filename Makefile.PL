@@ -31,6 +31,7 @@ my %WriteMakefileArgs = (
 		'Error::Helper'                    => '0',
 		'File::ShareDir'                   => '0',
 		'JSON::MaybeXS'                    => '0',
+		'Log::Drek'                        => '0',
 		'Log::Gate'                        => '0',
 		'Log::Munger'                      => '0.1.0',
 		'Log::Parser'                      => '0',

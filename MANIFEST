@@ -103,7 +103,6 @@ lib/App/Baphomet/ClayTablet/File.pm
 lib/App/Baphomet/ClayTablet/Redis.pm
 lib/App/Baphomet/Config.pm
 lib/App/Baphomet/Galla.pm
-lib/App/Baphomet/LogDrek.pm
 lib/App/Baphomet/Namtar.pm
 lib/App/Baphomet/Rule.pm
 lib/App/Baphomet/Rules.pm

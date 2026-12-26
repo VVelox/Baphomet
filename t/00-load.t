@@ -6,7 +6,6 @@ use Test::More;
 
 my @modules = (
 	'App::Baphomet',
-	'App::Baphomet::LogDrek',
 	'App::Baphomet::Config',
 	'App::Baphomet::Rule',
 	'Log::Gate::ban_not_internal',

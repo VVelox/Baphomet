@@ -17,7 +17,8 @@ baphomet start
 # with a different config
 baphomet start --config /some/other/config.toml
 
-# stay in the foreground... handy under a supervisor or when debugging
+# stay in the foreground, printing what is logged to STDERR as well... handy
+# under a supervisor or when debugging
 baphomet start --foreground
 
 # stop the gallas and the manager, waiting for the process to actually exit

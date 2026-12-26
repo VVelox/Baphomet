@@ -4,10 +4,10 @@ use v5.40;
 # log data is raw bytes of unknown encoding... under unicode_strings \s, \w,
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
-use Ref::Util              qw( is_plain_hashref );
-use File::Path             qw( make_path );
-use Path::Tiny             qw( path );
-use App::Baphomet::LogDrek qw( log_drek );
+use Ref::Util  qw( is_plain_hashref );
+use File::Path qw( make_path );
+use Path::Tiny qw( path );
+use Log::Drek 'log_drek', { ident => 'baphomet' };
 
 =head1 NAME
 

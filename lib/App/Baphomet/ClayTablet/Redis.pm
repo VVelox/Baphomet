@@ -7,7 +7,7 @@ no feature 'unicode_strings';
 use Ref::Util                       qw( is_plain_arrayref is_plain_hashref );
 use Sys::Hostname                   ();
 use App::Baphomet::ClayTablet::File ();
-use App::Baphomet::LogDrek          qw( log_drek );
+use Log::Drek 'log_drek', { ident => 'baphomet' };
 
 =head1 NAME
 

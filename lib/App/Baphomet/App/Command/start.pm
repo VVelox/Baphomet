@@ -5,9 +5,9 @@ use v5.40;
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
 use App::Baphomet::App -command;
-use App::Baphomet          ();
-use App::Baphomet::Config  qw( pidfile_or_daemonize );
-use App::Baphomet::LogDrek qw( log_drek );
+use App::Baphomet         ();
+use App::Baphomet::Config qw( pidfile_or_daemonize );
+use Log::Drek 'log_drek', { ident => 'baphomet' };
 
 =head1 NAME
 
@@ -32,8 +32,9 @@ our $VERSION = '0.0.1';
 Starts the Baphomet manager, which in turn spawns a galla for every kur
 in the config. It daemonizes unless C<--foreground> is passed, and the
 PID file is removed when the manager exits, a failed start included.
-With STDERR gone once daemonized, a failure to start is logged to syslog
-as well as rethrown.
+With C<--foreground> what the manager logs, which has what the gallas put
+on STDERR in it, is printed to STDERR as well. With STDERR gone once
+daemonized, a failure to start is logged to syslog as well as rethrown.
 
 =head1 METHODS
 
@@ -74,6 +75,12 @@ sub validate_args {
 sub execute {
 	my ( $self, $opt, $args ) = @_;
 
+	# someone is likely watching. only for the manager, as it already logs what a
+	# galla puts on STDERR, so one that did this would be logged twice over
+	if ( $opt->foreground ) {
+		Log::Drek::also_print(1);
+	}
+
 	my $baphomet = App::Baphomet->new( 'config' => $opt->config );
 
 	pidfile_or_daemonize( $baphomet->pid_path, $opt->foreground );
@@ -88,6 +95,8 @@ sub execute {
 	unlink( $baphomet->pid_path ) if -e $baphomet->pid_path;
 
 	if ($died) {
+		# the die prints it, so printing it here as well would have it twice
+		Log::Drek::also_print(0);
 		log_drek( 'err', 'the manager failed to start... ' . $died );
 		die($died);
 	}

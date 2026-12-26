@@ -34,7 +34,7 @@ use Log::Gate                 ();
 use Log::Gate::dnsbl          ();
 use App::Baphomet::Namtar     ();
 use App::Baphomet::ClayTablet ();
-use App::Baphomet::LogDrek    qw( log_drek );
+use Log::Drek 'log_drek', { ident => 'baphomet' };
 
 =head1 NAME
 

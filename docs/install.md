@@ -17,6 +17,7 @@ wanted at configure time only, by Makefile.PL itself...
 | File::ShareDir                       | p5-File-ShareDir         | libfile-sharedir-perl         |
 | File::ShareDir::Install              | p5-File-ShareDir-Install | libfile-sharedir-install-perl |
 | JSON::MaybeXS                        | p5-JSON-MaybeXS          | libjson-maybexs-perl          |
+| Log::Drek                            | (cpanm)                  | (cpanm)                       |
 | Log::Gate                            | (cpanm)                  | (cpanm)                       |
 | Log::Munger                          | (cpanm)                  | (cpanm)                       |
 | Log::Parser                          | (cpanm)                  | (cpanm)                       |

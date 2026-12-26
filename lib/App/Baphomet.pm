@@ -17,10 +17,10 @@ use Path::Tiny                                             qw( path );
 use App::Baphomet::ClayTablet                              ();
 use App::Baphomet::Config
 	qw( load_config check_kur_def kur_split read_digest_key resolve_active_time resolve_asn_lists resolve_country_codes resolve_namtar_lists resolve_rule_config check_rule_config_names watcher_is_journal watcher_rules );
-use Log::Gate              qw( bind_rule_gates );
-use Log::Gate::digest      qw( digest_of );
-use App::Baphomet::Rules   ();
-use App::Baphomet::LogDrek qw( log_drek );
+use Log::Gate            qw( bind_rule_gates );
+use Log::Gate::digest    qw( digest_of );
+use App::Baphomet::Rules ();
+use Log::Drek 'log_drek', { ident => 'baphomet' };
 
 =head1 NAME
 
