@@ -56,6 +56,13 @@ $novel->holds( login( 'neti', 'US' ), undef, 1001 );
 is( $novel->holds( login( 'neti', 'NL' ), undef, 1002 ), 0, 'a value new to a key seen only twice does not hold' );
 is( $novel->holds( login( 'neti', 'DE' ), undef, 1003 ), 1, 'the next new one, the key now seen three times, does' );
 
+# a key made to read as another's and a value is not taken for it, or whoever
+# tries it first hides the login it was named for
+%store = ();
+$novel->holds( login( 'neti', 'US' ), undef, 1000 + $_ ) foreach 0 .. 2;
+$novel->holds( login( "neti\x1fNL", 'x' ), undef, 1005 );
+is( $novel->holds( login( 'neti', 'NL' ), undef, 1010 ), 1, 'an account named for another and a value does not make the value known' );
+
 # a value forgotten is new again
 %store = ();
 my $short = novel_gate( 'ttl' => 100, 'after_seen' => 1 );

@@ -1402,8 +1402,10 @@ rule_gates:
 ```
 
 This is Sagan's `track ip_username`, with the `not_marked` its `isnotset`.
-The joined key shows up in `baphomet marked` and on tablets as the captures
-joined on the unit separator, `\u001f` in the JSON.
+`baphomet marked` shows the captures as the list `key`. What it has it under,
+as on the tablets, is them joined on the unit separator, `\u001f` in the
+JSON. A capture with one of those in it has it escaped, so it can not be made
+to read as the key of another.
 
 A rule's own embedded tests exercise the mark machinery against a
 throwaway store... `marks_before` seeds the brands other rules would have

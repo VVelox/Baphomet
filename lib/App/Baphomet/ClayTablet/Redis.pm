@@ -77,9 +77,13 @@ Under C<ClayTablet.options>, all optional.
           Default the galla (kur) name, so same-named kurs across the fleet
           share while different kurs stay apart.
     - mark_max_ttl :: The stream trim horizon and cold-replay bound, in
-          seconds. Default 604800 (a week). Must exceed the longest mark ttl.
+          seconds. Default 7862400 (91 days). Must exceed the longest mark ttl,
+          which with no rule having a longer one is the 90 days a galla keeps
+          when it banished a address for. Every host trims the one stream, so
+          the shortest of a fleet is what it is trimmed to.
     - host :: This machine's identity, stamped on published deltas so a galla
-          skips its own on drain. Default the hostname.
+          can tell its own on drain. Default the hostname. Gallas of the one
+          host sharing a scope hear each other, and count as the one host.
     - local :: Enables local disk persistence of the host-local tablets. A
           table (optionally carrying base_dir) or a plain true value. Off, the
           tablets are Redis strings.
@@ -121,7 +125,7 @@ sub new {
 		'log_tag'       => 'galla-' . ( $opts{name} // '' ),
 		'prefix'        => $options->{prefix} // 'baphomet',
 		'scope'         => $options->{scope}  // $opts{name} // 'default',
-		'mark_max_ttl'  => _int_option( $options, 'mark_max_ttl', 1, 604800 ),
+		'mark_max_ttl'  => _int_option( $options, 'mark_max_ttl', 1, 7862400 ),
 		'origin'        => $options->{host} // Sys::Hostname::hostname(),
 		'outbox'        => [],
 		'outbox_max'    => _int_option( $options, 'outbox_max', 0, 10000 ),
@@ -589,8 +593,13 @@ sub _flush_outbox {
 Flushes any buffered deltas, then reads the stream forward from C<$last_id>
 (undef or empty meaning from the start, so a cold galla replays the retained
 stream). Returns a arrayref of the new deltas as hashrefs, at most 1000 per
-call and its own C<origin> filtered out, and the id to resume from next time. A Redis that will not answer returns no events
-and the same id, so the galla just keeps its local marks and tries again.
+call, and the id to resume from next time. The ones of its own C<origin> are
+among them with a true C<own>, as a galla has to fold its own in their place
+in the stream to come to what the rest of the fleet does. Each has a C<at>,
+the epoch the Redis took it at, off its id, which is the one time every galla
+of the fleet has for it. A Redis that will
+not answer returns no events and the same id, so the galla just keeps its
+local marks and tries again.
 
 =cut
 
@@ -629,20 +638,15 @@ sub mark_drain {
 			my ( $id, $fields ) = @{$entry};
 			$new_id = $id;
 			my %field = @{$fields};
-			# skip our own deltas, already applied locally when we made them
-			next if ( defined( $field{origin} ) && $field{origin} eq $self->{origin} );
-			push(
-				@events,
-				{
-					'op'      => $field{op},
-					'name'    => $field{name},
-					'key'     => $field{key},
-					'expires' => $field{expires},
-					'origin'  => $field{origin},
-					exists( $field{set} )   ? ( 'set'   => $field{set} )   : (),
-					exists( $field{value} ) ? ( 'value' => $field{value} ) : (),
-				}
-			);
+			my %event = map { $_ => $field{$_} }
+				grep { exists( $field{$_} ) } qw( op name key expires origin set value );
+			if ( defined( $event{origin} ) && $event{origin} eq $self->{origin} ) {
+				$event{own} = 1;
+			}
+			if ( $id =~ /^([0-9]+)-/ ) {
+				$event{at} = int( $1 / 1000 );
+			}
+			push( @events, \%event );
 		} ## end foreach my $entry ( @{ $stream_reply->[1] } )
 	} ## end foreach my $stream_reply ( @{$reply} )
 

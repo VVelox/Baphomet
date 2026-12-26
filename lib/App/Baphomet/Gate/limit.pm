@@ -6,7 +6,7 @@ use v5.40;
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use Ref::Util            qw( is_plain_arrayref );
-use App::Baphomet::Marks qw( bound_expiring_store );
+use App::Baphomet::Marks qw( bound_expiring_store join_key );
 use App::Baphomet::Shape qw( check_hash );
 
 =head1 NAME
@@ -159,8 +159,8 @@ sub ask {
 	return 0;
 } ## end sub ask
 
-# the key a offense is held to, the values of the gate's by vars joined on
-# the unit separator, as a mark's vars are. the after gate, which is kept by
+# the key a offense is held to, the values of the gate's by vars joined as a
+# mark's vars are. the after gate, which is kept by
 # the same key, asks it too.
 #
 # args:
@@ -182,7 +182,7 @@ sub _key_of {
 		push( @parts, $value );
 	}
 
-	return join( "\x1f", @parts );
+	return join_key(@parts);
 } ## end sub _key_of
 
 1;

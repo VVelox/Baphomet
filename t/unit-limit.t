@@ -75,4 +75,10 @@ is_deeply(
 $three->sweep_state(2304);
 is_deeply( $three->{windows}, {}, 'a sweep once every window has run out leaves none, nor a empty scope' );
 
+# two pairs of values made to read alike are still two
+my $pairs = limit_gate( { 'by' => [ 'SRC', 'USER' ], 'seconds' => 300, 'count' => 1 } );
+is( let_by( $pairs, { 'SRC' => 'a', 'USER' => "b\x1fc" }, 1000 ), 1, 'the first of a pair is let by' );
+is( let_by( $pairs, { 'SRC' => "a\x1fb", 'USER' => 'c' }, 1001 ), 1, 'as is the first of another made to read like it' );
+is( let_by( $pairs, { 'SRC' => 'a', 'USER' => "b\x1fc" }, 1002 ), 0, 'and the second of one is not' );
+
 done_testing();

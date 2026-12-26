@@ -6,7 +6,7 @@ use v5.40;
 no feature 'unicode_strings';
 use Ref::Util            qw( is_plain_arrayref );
 use Exporter             qw( import );
-use App::Baphomet::Marks qw( bound_expiring_store );
+use App::Baphomet::Marks qw( bound_expiring_store join_key split_key );
 
 our @EXPORT_OK = qw( track_key track_get track_put track_prune track_render TRACK_FIELD_CAP );
 
@@ -75,8 +75,9 @@ sub TRACK_FIELD_CAP { return 64; }
 =head2 track_key
 
 Resolves a track entry's key against a line's found data. A C<key> that is
-a array joins each named field's value on the unit separator into one
-compound key, a plain string takes that field alone. Any piece missing
+a array joins each named field's value into one compound key, as
+L<App::Baphomet::Marks/join_key> does, a plain string takes that field alone.
+Any piece missing
 means no key at all, a undef... never a partial join, as a partial key
 would collide two transactions that merely share a prefix.
 
@@ -109,7 +110,7 @@ sub track_key {
 		push( @parts, $data->{$field} );
 	}
 
-	return join( "\x1f", @parts );
+	return join_key(@parts);
 } ## end sub track_key
 
 =head2 track_get
@@ -262,11 +263,9 @@ sub track_render {
 		return undef;
 	}
 
-	if ( index( $key, "\x1f" ) == -1 ) {
-		return $key;
-	}
+	my @parts = split_key($key);
 
-	return [ split( /\x1f/, $key, -1 ) ];
+	return @parts == 1 ? $parts[0] : \@parts;
 } ## end sub track_render
 
 1;

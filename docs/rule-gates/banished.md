@@ -56,6 +56,11 @@ never hold.
 `for` is there because a line or two just after a ban are ones already on
 their way.
 
+An address is taken to be banished for as long as its last ban was made for...
+ten years for one with no end, a `ban_time` of 0, and a day where no
+`ban_time` is set and the length is Ereshkigal's to choose. A ban lifted by
+hand is not heard of.
+
 ## Where it goes
 
 With out a `var` it keys on the offender, so it goes below the `ban_var`

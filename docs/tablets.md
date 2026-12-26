@@ -53,12 +53,17 @@ base_dir = "/var/db/baphomet"   # host-local tablets on disk; redis is bus-only
   same-named kurs across the fleet share while different kurs stay apart.
   - default :: the kur name
 - `mark_max_ttl` :: The stream trim horizon and the cold-replay bound, in
-  seconds. Must exceed the longest mark `ttl`. A cold or long-down galla
-  reconstructs its marks by replaying the retained stream.
-  - default :: `604800`
+  seconds. Must exceed the longest mark `ttl`, a galla keeping when it
+  banished an address for 90 days with no rule asking it to. A cold or
+  long-down galla reconstructs its marks, its own among them, by replaying the
+  retained stream. Every host trims the one stream, so set it the same on all
+  of them. A ban with no end is branded for ten years, so a host starting cold
+  more than this after one does not know of it.
+  - default :: `7862400`, 91 days
 - `host` :: This machine's identity, stamped on published deltas so a galla
-  skips its own on drain. Pin it to keep identity stable across a hostname
-  change.
+  can tell its own on drain. Pin it to keep identity stable across a hostname
+  change. Gallas on the one host sharing a `scope` hear each other, and count
+  as the one host to a [`marked`](rule-gates/marked.md) gate asking how many.
   - default :: the hostname
 - `local` :: Enables local disk persistence of the host-local tablets (a
   table with an optional `base_dir`, or a plain `true`). With it, Redis

@@ -7,6 +7,7 @@ no feature 'unicode_strings';
 use Exporter              qw( import );
 use Ref::Util             qw( is_plain_arrayref is_plain_hashref );
 use List::Util            qw( all any );
+use App::Baphomet::Marks  qw( join_key );
 use App::Baphomet::Parser ();
 use App::Baphomet::Tracks qw( track_get );
 use App::Baphomet::Gate   qw( bind_rule_gates walk_offense );
@@ -919,8 +920,8 @@ sub _test_store_entry_malformed {
 #           compound's parts
 #
 # returns:
-#   a two item list, the store key and the shown key. both are the string
-#   itself for a plain key.
+#   a two item list, the store key, as App::Baphomet::Marks makes one, and
+#   the shown key, which for a plain key is the string itself.
 #
 # example:
 #   my ( $store_key, $shown ) = _test_store_key( [ '192.0.2.7', 'admin' ] );
@@ -929,9 +930,9 @@ sub _test_store_key {
 	my ($key) = @_;
 
 	if ( is_plain_arrayref($key) ) {
-		return ( join( "\x1f", @{$key} ), join( '|', @{$key} ) );
+		return ( join_key( @{$key} ), join( '|', @{$key} ) );
 	}
-	return ( $key, $key );
+	return ( join_key($key), $key );
 }
 
 # seeds a test entry's throwaway tracked store from its tracked_before...

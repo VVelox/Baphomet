@@ -6,7 +6,7 @@ use v5.40;
 no feature 'unicode_strings';
 use Ref::Util qw( is_plain_arrayref is_plain_hashref );
 use base 'Error::Helper';
-use POE                                      qw( Wheel::FollowTail Wheel::Run );
+use POE                                      qw( Wheel::FollowTail Wheel::Run Filter::Line );
 use POE::Component::Server::JSONUnix         ();
 use POE::Component::Server::JSONUnix::Client ();
 use File::Glob                               qw( bsd_glob );
@@ -53,10 +53,13 @@ our $VERSION = '0.0.1';
 # the tablets and the ledger have always held. no eol is set, as a tablet is
 # handed to its backend as a list of bare lines, so the ledger write adds its
 # own newline. all of them are read line-wise, so a newline is stripped from a
-# field before it is written rather than quoted
+# field before it is written rather than quoted. a field is left the bytes it
+# is, as everything it is compared with is bytes... decoded, a log with a name
+# that is not ASCII would not be found under it
 my $csv = Text::CSV_XS->new(
 	{
 		'binary'       => 1,
+		'decode_utf8'  => 0,
 		'quote_space'  => 0,
 		'quote_binary' => 0,
 	}
@@ -262,6 +265,7 @@ sub new {
 	$self->{journal_cursors}    = {};
 	$self->{wheelid_to_journal} = {};
 	$self->{wheel_to_file}      = {};
+	$self->{wheel_to_filter}    = {};
 	$self->{pid_to_journal}     = {};
 
 	if ( !defined( $self->{name} ) || !defined( $config->{kur}{ $self->{name} } ) ) {
@@ -713,6 +717,9 @@ sub new {
 	$self->{subnet_window}
 		= max( map { $_->{settings}{subnet_find_time} // $_->{settings}{find_time} } values( %{ $self->{watchers} } ) )
 		// 0;
+	# and how long the sweeper and a restart leave be a bucket with no new hit,
+	# whatever it is of... a day, or the longest of the above when that is more
+	$self->{keep_window} = max( 86400, $longest_window, $self->{subnet_window} );
 
 	# one pass over the built watchers gathers what the startup checks below
 	# act on... sorted, so the usedns warning names its watchers in a stable
@@ -1196,10 +1203,13 @@ sub checkpoint {
 	return;
 } ## end sub checkpoint
 
-# records the current tell and inode of every followed file into the
-# positions map, so a checkpoint reflects where the wheels actually are...
-# a file whose tell or stat fails keeps its last known position. a position
-# for a file neither followed nor on disk any more is dropped
+# records where every followed file has been read to and its inode into the
+# positions map, so a checkpoint reflects where the wheels actually are. what
+# has been read of a line whose end has not been written yet is not counted,
+# so a restart reads that line from its start. the inode is that of the file
+# the wheel has open, which during a rotation is not the one at the path. a
+# wheel with no file open keeps its last known position. a position for a file
+# neither followed nor on disk any more is dropped
 #
 # args:
 #   none
@@ -1217,13 +1227,19 @@ sub _snapshot_positions {
 	foreach my $watcher ( values( %{ $self->{watchers} } ) ) {
 		foreach my $file ( keys( %{ $watcher->{wheels} } ) ) {
 			$wheeled{$file} = 1;
-			my $wheel = $watcher->{wheels}{$file};
-			my $offset;
-			eval { $offset = $wheel->tell; };
-			my $inode = ( stat($file) )[1];
-			if ( defined($offset) && defined($inode) ) {
-				$self->{positions}{$file} = { 'inode' => $inode, 'offset' => $offset };
+			my $wheel  = $watcher->{wheels}{$file};
+			my $handle = $wheel->[ POE::Wheel::FollowTail::SELF_HANDLE() ];
+			if ( !defined($handle) ) {
+				next;
 			}
+			my $inode  = ( stat($handle) )[1];
+			my $offset = $wheel->tell;
+			if ( !defined($offset) || !defined($inode) ) {
+				next;
+			}
+			# just after a rotation what is left of a line may be of the old file
+			my $unfinished = sum0( map { length($_) } @{ $self->{wheel_to_filter}{ $wheel->ID }->get_pending // [] } );
+			$self->{positions}{$file} = { 'inode' => $inode, 'offset' => max( $offset - $unfinished, 0 ) };
 		} ## end foreach my $file ( keys( %{ $watcher->{wheels} ...}))
 	} ## end foreach my $watcher ( values( %{ $self->{watchers...}}))
 
@@ -1279,6 +1295,40 @@ sub _load_state {
 	return;
 } ## end sub _load_state
 
+# decodes a line of one of the JSON tablets, giving back the strings as the
+# bytes they were when it was written. JSON hands every string back as
+# characters, and one with a byte over 127 in it would then be taken for text
+# decoded already by whatever tells the two apart, the EVE log for one
+#
+# args:
+#   $line :: a line of a tablet, as encode_json made it
+#
+# returns:
+#   what was encoded, or undef for a line that does not decode
+#
+# example:
+#   my $decoded = _decode_tablet_line('{"name":"seen","key":"192.0.2.7","expires":1700000000}');
+#   # { 'name' => 'seen', 'key' => '192.0.2.7', 'expires' => 1700000000 }
+sub _decode_tablet_line {
+	my ($line) = @_;
+
+	my $decoded = eval { decode_json($line); };
+
+	my @left = ($decoded);
+	while (@left) {
+		my $node = shift(@left);
+		foreach my $value ( is_plain_hashref($node) ? values( %{$node} ) : is_plain_arrayref($node) ? @{$node} : () ) {
+			if ( ref($value) ne '' ) {
+				push( @left, $value );
+			} elsif ( utf8::is_utf8($value) ) {
+				utf8::downgrade( $value, 1 );
+			}
+		}
+	} ## end while (@left)
+
+	return $decoded;
+} ## end sub _decode_tablet_line
+
 # restores the accumulated per-ip and per-rule hit counters, then sorts each
 # bucket by epoch and drops anything with nothing recent... the register path
 # re-prunes per the effective find_time on the next hit. each entry lands as
@@ -1322,7 +1372,8 @@ sub _load_counters {
 		if ( !defined($ip) || !defined($hit) || $hit !~ /^[0-9]+$/ ) {
 			next;
 		}
-		if ( !defined($weight) || $weight !~ /^[0-9]+(?:\.[0-9]+)?$/ || $weight + 0 <= 0 ) {
+		# perl writes a small enough one as 5e-05
+		if ( !defined($weight) || $weight !~ /^[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$/i || $weight + 0 <= 0 ) {
 			$weight = 1;
 		}
 		# the rule that counted the hit and the account it was about, of a
@@ -1377,7 +1428,8 @@ sub _load_subnet {
 		if ( !defined($network) || $network eq '' || !defined($hit) || $hit !~ /^[0-9]+$/ ) {
 			next;
 		}
-		if ( !defined($weight) || $weight !~ /^[0-9]+(?:\.[0-9]+)?$/ || $weight + 0 <= 0 ) {
+		# perl writes a small enough one as 5e-05
+		if ( !defined($weight) || $weight !~ /^[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$/i || $weight + 0 <= 0 ) {
 			$weight = 1;
 		}
 		push(
@@ -1393,10 +1445,11 @@ sub _load_subnet {
 # alike, and drop entries with nothing recent, then drop any per-rule
 # bucket left empty... the register path re-prunes per the effective
 # find_time on the next hit, and relies on the time-ordering settled here.
-# "nothing recent" means the newest entry is over a day old
+# "nothing recent" means the newest entry is older than any find_time, or a
+# day, see the keep_window that new works out
 #
 # args:
-#   $now :: the current epoch the day-stale cut is measured from
+#   $now :: the current epoch the cut is measured from
 #
 # returns:
 #   nothing... the buckets are rewritten in place
@@ -1409,7 +1462,7 @@ sub _prune_restored_counters {
 	foreach my $bucket ( $self->{counters}, values( %{ $self->{rule_counters} } ) ) {
 		foreach my $ip ( keys( %{$bucket} ) ) {
 			my @sorted = sort { $a->[0] <=> $b->[0] } @{ $bucket->{$ip} };
-			if ( !@sorted || ( $now - $sorted[-1][0] ) > 86400 ) {
+			if ( !@sorted || ( $now - $sorted[-1][0] ) > $self->{keep_window} ) {
 				delete( $bucket->{$ip} );
 			} else {
 				$bucket->{$ip} = \@sorted;
@@ -1427,7 +1480,7 @@ sub _prune_restored_counters {
 	foreach my $store ( values( %{ $self->{subnet_counters} } ) ) {
 		foreach my $network ( keys( %{$store} ) ) {
 			my @sorted = sort { $a->[0] <=> $b->[0] } @{ $store->{$network} };
-			if ( !@sorted || ( $now - $sorted[-1][0] ) > 86400 ) {
+			if ( !@sorted || ( $now - $sorted[-1][0] ) > $self->{keep_window} ) {
 				delete( $store->{$network} );
 			} else {
 				$store->{$network} = \@sorted;
@@ -1439,14 +1492,14 @@ sub _prune_restored_counters {
 } ## end sub _prune_restored_counters
 
 # distinct-cardinality sets, restored per (rule, ip, value) and pruned of
-# anything more than a day stale... the register path re-prunes to the
+# anything past the keep_window... the register path re-prunes to the
 # effective find_time on the next hit. each line is a JSON object of rule,
 # ip, value, and epoch, landing as
 # $self->{distinct_counters}{$rule}{$ip}{$value} = $epoch. a line that does
 # not decode or lacks any of the four is skipped
 #
 # args:
-#   $now :: the current epoch the day-stale cut is measured from
+#   $now :: the current epoch the cut is measured from
 #
 # returns:
 #   nothing
@@ -1460,15 +1513,14 @@ sub _load_distinct {
 		if ( $line eq '' ) {
 			next;
 		}
-		my $decoded;
-		eval { $decoded = decode_json($line); };
+		my $decoded = _decode_tablet_line($line);
 		if (   !is_plain_hashref($decoded)
 			|| !defined( $decoded->{rule} )
 			|| !defined( $decoded->{ip} )
 			|| !defined( $decoded->{value} )
 			|| !defined( $decoded->{epoch} )
 			|| $decoded->{epoch} !~ /^[0-9]+$/
-			|| ( $now - $decoded->{epoch} ) > 86400 )
+			|| ( $now - $decoded->{epoch} ) > $self->{keep_window} )
 		{
 			next;
 		} ## end if ( !is_plain_hashref($decoded) || !defined...)
@@ -1638,8 +1690,7 @@ sub _load_stats {
 		if ( $line eq '' ) {
 			next;
 		}
-		my $decoded;
-		eval { $decoded = decode_json($line); };
+		my $decoded = _decode_tablet_line($line);
 		if ( !is_plain_hashref($decoded) ) {
 			next;
 		}
@@ -1682,8 +1733,7 @@ sub _load_context {
 		if ( $line eq '' ) {
 			next;
 		}
-		my $decoded;
-		eval { $decoded = decode_json($line); };
+		my $decoded = _decode_tablet_line($line);
 		if ( !is_plain_hashref($decoded) || !defined( $decoded->{rule} ) ) {
 			next;
 		}
@@ -1717,8 +1767,7 @@ sub _load_marks {
 		if ( $line eq '' ) {
 			next;
 		}
-		my $decoded;
-		eval { $decoded = decode_json($line); };
+		my $decoded = _decode_tablet_line($line);
 		if (   !is_plain_hashref($decoded)
 			|| !defined( $decoded->{name} )
 			|| !defined( $decoded->{key} )
@@ -1765,8 +1814,7 @@ sub _load_tracked {
 		if ( $line eq '' ) {
 			next;
 		}
-		my $decoded;
-		eval { $decoded = decode_json($line); };
+		my $decoded = _decode_tablet_line($line);
 		if (   !is_plain_hashref($decoded)
 			|| !defined( $decoded->{name} )
 			|| !defined( $decoded->{key} )
@@ -1907,8 +1955,9 @@ sub _eve_emit {
 	try {
 		open( my $fh, '>>', $self->{eve_log} ) || die( 'open failed... ' . $! );
 		flock( $fh, LOCK_EX )                  || die( 'lock failed... ' . $! );
-		print $fh $line . "\n";
-		close($fh);
+		# a full disk is only heard of by one or the other of these
+		print( $fh $line . "\n" ) || die( 'write failed... ' . $! );
+		close($fh)                || die( 'close failed... ' . $! );
 	} catch ($caught) {
 		log_drek( 'err', 'writing to the EVE log "' . $self->{eve_log} . '" failed... ' . $caught,
 			undef, 'galla-' . $self->{name} );
@@ -2349,8 +2398,12 @@ sub _start_tail {
 	# lines written while the galla was down are not missed
 	my $seek = $self->_seek_for($file);
 
-	my $wheel = POE::Wheel::FollowTail->new(
+	# the filter is one of our own for _snapshot_positions to ask what of a
+	# unfinished line it is holding, the wheel having no way to
+	my $filter = POE::Filter::Line->new;
+	my $wheel  = POE::Wheel::FollowTail->new(
 		'Filename'   => $file,
+		'Filter'     => $filter,
 		'InputEvent' => 'got_line',
 		'ErrorEvent' => 'tail_error',
 		'ResetEvent' => 'tail_reset',
@@ -2365,6 +2418,7 @@ sub _start_tail {
 	$watcher->{wheels}{$file}               = $wheel;
 	$self->{wheel_to_watcher}{ $wheel->ID } = $watcher_name;
 	$self->{wheel_to_file}{ $wheel->ID }    = $file;
+	$self->{wheel_to_filter}{ $wheel->ID }  = $filter;
 
 	log_drek( 'info', 'following "' . $file . '" for the watcher "' . $watcher_name . '"', undef, $ident );
 
@@ -2651,6 +2705,7 @@ sub _rescan_logs {
 				my $wheel = delete( $watcher->{wheels}{$file} );
 				delete( $self->{wheel_to_watcher}{ $wheel->ID } );
 				delete( $self->{wheel_to_file}{ $wheel->ID } );
+				delete( $self->{wheel_to_filter}{ $wheel->ID } );
 				log_drek( 'info',
 					'no longer following "' . $file . '" for the watcher "' . $watcher_name . '"... unmatched',
 					undef, $ident );
@@ -2837,6 +2892,7 @@ sub _poe_stop_tails {
 	}
 	$self->{wheel_to_watcher}   = {};
 	$self->{wheel_to_file}      = {};
+	$self->{wheel_to_filter}    = {};
 	$self->{wheelid_to_journal} = {};
 	$self->{pid_to_journal}     = {};
 
@@ -3461,6 +3517,17 @@ sub _eve_fields {
 	# now stands in for... the found path still passes them explicitly
 	$set    //= $context->{marks_set};
 	$lifted //= $context->{unmarked};
+	# each key as the captures it was made of read, and not as the store escapes it
+	foreach my $brands ( $set, $lifted ) {
+		if ( !defined($brands) ) {
+			next;
+		}
+		$brands = [
+			map {
+				{ %{$_}, 'key' => join( "\x1f", App::Baphomet::Marks::split_key( $_->{key} ) ) }
+			} @{$brands}
+		];
+	} ## end foreach my $brands ( $set, $lifted )
 
 	# the flow's endpoints and the account it was about, lifted to the top level
 	# from the found data under the vars the rule names or the src_ip / dest_ip
@@ -4190,6 +4257,10 @@ sub _forgive {
 	return $forgiven;
 } ## end sub _forgive
 
+# how long a ban with no end is branded for, ten years... a brand has to have a
+# end, and this is past any that will be asked after
+my $ETERNAL_BRAND = 315_360_000;
+
 # brands a address the galla has just banished, for the banished gate to
 # read and, the brands being shared, for the rest of a fleet to... under
 # banished for as long as the ban is to last, and under banishments with
@@ -4198,8 +4269,9 @@ sub _forgive {
 #
 # args:
 #   $address  :: the address banished
-#   $ban_time :: the seconds the ban lasts, or undef or 0 for one whose
-#                length is the kur's to choose, which is branded for a day
+#   $ban_time :: the seconds the ban lasts, 0 for one with no end, which is
+#                branded for ten years, or undef for one whose length is the
+#                kur's to choose, which is branded for a day
 #
 # returns nothing.
 #
@@ -4217,7 +4289,21 @@ sub _brand_banished {
 		return;
 	};
 
-	App::Baphomet::Marks::mark_set( $self->{marks}, 'banished', $address, undef, $ban_time || 86400, $now, $gossip );
+	my $lasts = $ban_time // 86400;
+	if ( $lasts == 0 ) {
+		$lasts = $ETERNAL_BRAND;
+	}
+	# setting a brand never shortens it, but a ban is as long as the last one
+	# made. so one that would outlast this is cut down first, and lifted from the
+	# rest of a fleet, which the set that follows puts back
+	my $held = App::Baphomet::Marks::live_mark( $self->{marks}, 'banished', $address, $now );
+	if ( defined($held) && $held->{expires} > $now + $lasts ) {
+		$held->{expires} = $now + $lasts;
+		if ( $self->{mark_sync} ) {
+			$self->{tablet}->mark_publish( 'unset', 'banished', $address );
+		}
+	}
+	App::Baphomet::Marks::mark_set( $self->{marks}, 'banished', $address, undef, $lasts, $now, $gossip );
 
 	my $history = App::Baphomet::Marks::live_mark( $self->{marks}, 'banishments', $address, $now );
 	my @when    = ( split( / /, defined($history) ? $history->{value} // '' : '' ), $now );
@@ -4739,7 +4825,9 @@ sub _rdns_fire {
 #            serves as well, being a slot with more beside it
 #
 # returns nothing. the cache holds the slot's four fields with the file's
-# mtime, undef for one that could not be read, and its compiled set.
+# mtime, undef for one that could not be read, so the sweeper tries it again
+# till it can be, its compiled set, and unreadable, true for a file that is
+# there and could not be read, which is logged the once.
 #
 # example:
 #   $self->_load_namtar_file($slot);
@@ -4749,11 +4837,24 @@ sub _load_namtar_file {
 	my $path  = $slot->{path};
 	my $mtime = ( stat($path) )[9];
 
-	# a unreadable file reads as no lines
+	# a unreadable file reads as no lines. what made it so, its mode or a
+	# directory over it, may be put right with its mtime being as it was, so
+	# that is not kept
 	my @lines;
+	my $unreadable = 0;
 	if ( defined($mtime) ) {
-		@lines = eval { path($path)->lines( { 'chomp' => 1 } ); };
-	}
+		try {
+			@lines = path($path)->lines( { 'chomp' => 1 } );
+		} catch ($caught) {
+			$unreadable = 1;
+			$mtime      = undef;
+			my $cached = $self->{namtar_files}{ $slot->{key} };
+			if ( !defined($cached) || !$cached->{unreadable} ) {
+				log_drek( 'err', 'the namtar list "' . $path . '" can not be read, treating it as empty... ' . $caught,
+					undef, 'galla-' . $self->{name} );
+			}
+		}
+	} ## end if ( defined($mtime) )
 
 	my $set;
 	try {
@@ -4766,12 +4867,13 @@ sub _load_namtar_file {
 	}
 
 	$self->{namtar_files}{ $slot->{key} } = {
-		'key'    => $slot->{key},
-		'type'   => $slot->{type},
-		'nocase' => $slot->{nocase},
-		'path'   => $path,
-		'mtime'  => $mtime,
-		'set'    => $set,
+		'key'        => $slot->{key},
+		'type'       => $slot->{type},
+		'nocase'     => $slot->{nocase},
+		'path'       => $path,
+		'mtime'      => $mtime,
+		'set'        => $set,
+		'unreadable' => $unreadable,
 	};
 
 	return;
@@ -4834,8 +4936,9 @@ sub _track_eve {
 	return { 'vars' => \%vars, 'key' => \%keys };
 } ## end sub _track_eve
 
-# drains the fleet mark bus and folds the new deltas into the live marks,
-# advancing the stream cursor... a no-op unless the store carries a bus. the
+# drains the fleet mark bus and folds the new deltas into the live marks, all
+# that are there, advancing the stream cursor... a no-op unless the store
+# carries a bus. the
 # read path never touches it, so a bus that is down just yields nothing and the
 # gates keep deciding on the local marks
 #
@@ -4854,28 +4957,42 @@ sub _sync_marks {
 		return;
 	}
 
-	my $now = time;
-	my ( $events, $new_id ) = $self->{tablet}->mark_drain( $self->{mark_stream_id} );
-	foreach my $event ( @{$events} ) {
-		$self->_ingest_mark_event( $event, $now );
+	# a call hands back only so many, and stopping short could leave a brand of
+	# our own lifted by a delta from ahead of the one that set it
+	my $now  = time;
+	my $more = 1;
+	while ($more) {
+		my ( $events, $new_id ) = $self->{tablet}->mark_drain( $self->{mark_stream_id} );
+		foreach my $event ( @{$events} ) {
+			$self->_ingest_mark_event( $event, $now );
+		}
+		$more = @{$events} && ( $new_id // '' ) ne ( $self->{mark_stream_id} // '' );
+		$self->{mark_stream_id} = $new_id;
 	}
-	$self->{mark_stream_id} = $new_id;
 
 	return;
 } ## end sub _sync_marks
 
 # applies one drained mark delta to the live marks. events fold in stream
 # order, which is a single total order every galla agrees on, so this converges
-# without any locking. a set is extend-only on the expiry, so a re-brand from
-# anywhere never shortens a mark, and takes the delta's value; an unset lifts.
-# already-expired sets are dropped, the local sweeper handles the rest. the
-# delta's origin joins the brand's hosts, capped at 256
+# without any locking... provided every galla folds every delta, its own as
+# well. those were applied when they were made, ahead of whatever another host
+# had put in the stream before them, and folding them again in their place is
+# what puts that right. a set is extend-only on the expiry, so a re-brand from
+# anywhere never shortens a mark, and its value is taken unless a longer brand
+# is held, a tie going to the later of the two; an unset lifts. a brand held
+# that had expired when the delta was made counts for nothing. that goes by when
+# the bus took it and not by now, as every galla folds it at a different now. for
+# the same reason one that has expired since is folded still, the local sweeper
+# clearing it, and only one that had when it was made is dropped. the delta's
+# origin joins the brand's hosts, capped at 256
 #
 # args:
 #   $event :: a drained delta hash... op ('set' or 'unset'), name, key, and
-#             for a set expires, plus optionally set, value, and origin. one
-#             missing op, name, or key is ignored
-#   $now   :: the current epoch, a set expiring by then is dropped
+#             for a set expires, plus optionally set, value, origin, own,
+#             true for one this galla made, and at, the epoch the bus took it
+#             at. one missing op, name, or key is ignored
+#   $now   :: the current epoch, taken for the at of one with out
 #
 # returns:
 #   nothing
@@ -4906,49 +5023,41 @@ sub _ingest_mark_event {
 
 	if ( $op eq 'set' ) {
 		my $event_expires = $event->{expires};
-		if ( !defined($event_expires) || $event_expires !~ /^[0-9]+$/ || $event_expires <= $now ) {
+		my $made_at       = $event->{at} // $now;
+		if ( !defined($event_expires) || $event_expires !~ /^[0-9]+$/ || $event_expires <= $made_at ) {
 			return;
 		}
 		$event_expires += 0;
-		my $held    = $self->{marks}{$name}{$key};
-		my $expires = $event_expires;
-		if ( defined($held) && $held->{expires} > $expires ) {
-			$expires = $held->{expires};
-		}
+
+		my $held = App::Baphomet::Marks::live_mark( $self->{marks}, $name, $key, $made_at );
+
 		# the set time folds to the earliest, so the whole fleet agrees on when
-		# a stage first fired regardless of drain order... expires max, set min,
-		# and the value rides with whichever expiry won (ties folding to the
-		# lexically greater value), all order-independent so the fold converges
+		# a stage first fired
 		my $set = ( defined( $event->{set} ) && $event->{set} =~ /^[0-9]+$/ ) ? $event->{set} + 0 : undef;
 		if ( defined($held) && defined( $held->{set} ) && ( !defined($set) || $held->{set} < $set ) ) {
 			$set = $held->{set};
 		}
-		my $value_source = $event;
-		if ( defined($held) ) {
-			if ( $held->{expires} > $event_expires ) {
-				$value_source = $held;
-			} elsif ( $held->{expires} == $event_expires ) {
-				my $held_value  = defined( $held->{value} ) ? $held->{value} : '';
-				my $event_value = $event->{value} // '';
-				if ( $held_value gt $event_value ) {
-					$value_source = $held;
-				}
-			}
-		} ## end if ( defined($held) )
+		my $longest = ( defined($held) && $held->{expires} > $event_expires ) ? $held : $event;
+
 		# who has set it... the host the delta came from joins whoever a live
 		# brand already says did, this host among them. the set is bounded, a
 		# fleet being a known size and a origin a string off the wire
-		my $live  = defined($held) && $held->{expires} > $now;
-		my %hosts = $live ? %{ $held->{hosts} // {} } : ();
-		if ( defined( $event->{origin} ) && ( exists( $hosts{ $event->{origin} } ) || keys(%hosts) < 256 ) ) {
+		my $here  = $event->{own} || ( defined($held) && $held->{here} );
+		my %hosts = defined($held) ? %{ $held->{hosts} // {} } : ();
+		if (   !$event->{own}
+			&& defined( $event->{origin} )
+			&& ( exists( $hosts{ $event->{origin} } ) || keys(%hosts) < 256 ) )
+		{
 			$hosts{ $event->{origin} } = 1;
 		}
+
+		App::Baphomet::Marks::bound_expiring_store( $self->{marks}{$name}, $key, $now );
 		$self->{marks}{$name}{$key} = {
-			'expires' => $expires,
-			defined($set)                    ? ( 'set'   => $set )                   : (),
-			exists( $value_source->{value} ) ? ( 'value' => $value_source->{value} ) : (),
-			( $live && $held->{here} )       ? ( 'here'  => 1 )                      : (),
-			%hosts                           ? ( 'hosts' => \%hosts )                : (),
+			'expires' => $longest->{expires} + 0,
+			defined($set)               ? ( 'set'   => $set )              : (),
+			exists( $longest->{value} ) ? ( 'value' => $longest->{value} ) : (),
+			$here                       ? ( 'here'  => 1 )                 : (),
+			%hosts                      ? ( 'hosts' => \%hosts )           : (),
 		};
 	} ## end if ( $op eq 'set' )
 
@@ -6682,12 +6791,39 @@ sub _recidive_find_time {
 	return $self->{recidive}{find_time} // 604800;
 }
 
+# how much of the ledger ahead of the folded-to offset is remembered, a few rows
+my $LEDGER_TAIL = 256;
+
+# reads what is right ahead of a offset of the ledger... remembered beside the
+# folded-to offset, it is what tells that the ledger was compacted since, as a
+# sibling may do and others then append to till it is as long as it was
+#
+# args:
+#   $fh     :: the open ledger handle, whose position is moved
+#   $offset :: the offset to read up to
+#
+# returns:
+#   the up to 256 bytes ahead of it. dies when it can not be read
+#
+# example:
+#   my $tail = _ledger_tail( $fh, 4096 );
+sub _ledger_tail {
+	my ( $fh, $offset ) = @_;
+
+	my $length = min( $offset, $LEDGER_TAIL );
+	seek( $fh, $offset - $length, 0 )         || die( 'seek failed... ' . $! );
+	defined( read( $fh, my $tail, $length ) ) || die( 'read failed... ' . $! );
+
+	return $tail;
+}
+
 # folds ledger rows from the folded-to offset onward into the in-memory
 # recidive tally, subject => [epochs]... rows landing on the recidive kur
 # itself are never counted, as a escalation's landing is not a offense.
 # expects the caller to hold the ledger lock. a ledger shorter than the
-# offset was compacted, so the tally restarts from the top. rows already
-# past the window are skipped, and the offset ends at EOF
+# offset, or with something else ahead of it than was there, was compacted, so
+# the tally restarts from the top. rows already past the window are skipped,
+# and the offset ends at EOF
 #
 # args:
 #   $fh           :: the open, locked ledger handle
@@ -6696,18 +6832,22 @@ sub _recidive_find_time {
 #   $recidive_kur :: the name of the recidive kur, whose rows are skipped
 #
 # returns:
-#   nothing... $self->{ledger_tally} and $self->{ledger_offset} are updated.
-#   dies if the seek fails
+#   nothing... $self->{ledger_tally}, $self->{ledger_offset}, and
+#   $self->{ledger_tail} are updated. dies if a seek or read fails
 #
 # example:
 #   $self->_ledger_fold( $fh, time, 604800, 'recidive' );
 sub _ledger_fold {
 	my ( $self, $fh, $now, $find_time, $recidive_kur ) = @_;
 
-	# a ledger smaller than the folded-to offset was compacted by somebody,
-	# so the tally starts over from the top
+	# a ledger smaller than the folded-to offset was compacted by somebody, as
+	# was one that no longer has the same rows ahead of it, so the tally starts
+	# over from the top
 	my $size = ( stat($fh) )[7];
-	if ( !defined( $self->{ledger_offset} ) || $size < $self->{ledger_offset} ) {
+	if (   !defined( $self->{ledger_offset} )
+		|| $size < $self->{ledger_offset}
+		|| _ledger_tail( $fh, $self->{ledger_offset} ) ne $self->{ledger_tail} )
+	{
 		$self->{ledger_offset} = 0;
 		$self->{ledger_tally}  = {};
 	}
@@ -6728,6 +6868,7 @@ sub _ledger_fold {
 		push( @{ $self->{ledger_tally}{$row_ip} }, $epoch + 0 );
 	} ## end while ( my $line = <$fh> )
 	$self->{ledger_offset} = tell($fh);
+	$self->{ledger_tail}   = _ledger_tail( $fh, $self->{ledger_offset} );
 
 	return;
 } ## end sub _ledger_fold
@@ -6785,6 +6926,7 @@ sub _ledger_append_and_count {
 		print( $fh $csv->string . "\n" ) || die( 'write failed... ' . $! );
 		if ($find_time) {
 			$self->{ledger_offset} = tell($fh);
+			$self->{ledger_tail}   = _ledger_tail( $fh, $self->{ledger_offset} );
 		}
 
 		close($fh) || die( 'close failed... ' . $! );
@@ -6879,6 +7021,7 @@ sub _ledger_compact {
 		print( $fh join( "\n", @kept ) . ( @kept ? "\n" : '' ) ) || die( 'write failed... ' . $! );
 		if ($find_time) {
 			$self->{ledger_offset} = tell($fh);
+			$self->{ledger_tail}   = _ledger_tail( $fh, $self->{ledger_offset} );
 		}
 
 		close($fh) || die( 'close failed... ' . $! );
@@ -6893,7 +7036,7 @@ sub _ledger_compact {
 # ran every ten seconds via the sweeper... retries pending bans and drops
 # counter entries that have entirely aged out. in order it drains both
 # pending queues, trims the pressure meter, drops per-IP, subnet, and
-# distinct entries a day stale (real and shadow), ages the recidive tally,
+# distinct entries past the keep_window (real and shadow), ages the recidive tally,
 # reloads any namtar list whose file changed, syncs the fleet marks, expires
 # marks and tracked records, and sweeps each rule's correlation state once
 #
@@ -6927,8 +7070,7 @@ sub _sweep {
 	{
 		foreach my $ip ( keys( %{$bucket} ) ) {
 			my $newest = $bucket->{$ip}[-1];
-			# a day is comfortably past any sane find_time
-			if ( !defined($newest) || ( $now - $newest->[0] ) > 86400 ) {
+			if ( !defined($newest) || ( $now - $newest->[0] ) > $self->{keep_window} ) {
 				delete( $bucket->{$ip} );
 			}
 		}
@@ -6947,21 +7089,21 @@ sub _sweep {
 		foreach my $family ( keys( %{$store} ) ) {
 			foreach my $network ( keys( %{ $store->{$family} } ) ) {
 				my $newest = $store->{$family}{$network}[-1];
-				if ( !defined($newest) || ( $now - $newest->[0] ) > 86400 ) {
+				if ( !defined($newest) || ( $now - $newest->[0] ) > $self->{keep_window} ) {
 					delete( $store->{$family}{$network} );
 				}
 			}
 		}
 	} ## end foreach my $store ( $self->{subnet_counters}, $self...)
 
-	# the distinct-cardinality sets the same way... drop values past a day, a
-	# coarse cleanup, the register path re-prunes per the effective find_time
+	# the distinct-cardinality sets the same way, a coarse cleanup, the register
+	# path re-prunes per the effective find_time
 	foreach my $dcounters ( $self->{distinct_counters}, $self->{shadow_distinct_counters} ) {
 		foreach my $rule_name ( keys( %{$dcounters} ) ) {
 			foreach my $ip ( keys( %{ $dcounters->{$rule_name} } ) ) {
 				my $set = $dcounters->{$rule_name}{$ip};
 				foreach my $value ( keys( %{$set} ) ) {
-					if ( ( $now - $set->{$value} ) > 86400 ) {
+					if ( ( $now - $set->{$value} ) > $self->{keep_window} ) {
 						delete( $set->{$value} );
 					}
 				}
@@ -7282,13 +7424,15 @@ sub _cmd_accused {
 #
 # returns:
 #   a hash ref of name and marks, marks keyed by mark name then branded key,
-#   each a hash of expires (epoch), hosts (from mark_hosts, how many hosts
-#   of the fleet set it), and value when the mark stores one
+#   each a hash of expires (epoch), key (the branded key as it was before
+#   it was joined, the list of its parts for a compound one), hosts (from
+#   mark_hosts, how many hosts of the fleet set it), and value when the mark
+#   stores one
 #
 # example:
 #   my $marked = $self->_cmd_marked;
 #   # { 'name' => 'sshd', 'marks' => { 'banished' => { '192.0.2.7' =>
-#   #     { 'expires' => 1700003600, 'hosts' => 1 } } } }
+#   #     { 'expires' => 1700003600, 'key' => '192.0.2.7', 'hosts' => 1 } } } }
 sub _cmd_marked {
 	my ($self) = @_;
 
@@ -7303,6 +7447,7 @@ sub _cmd_marked {
 			}
 			$marks->{$mark_name}{$key} = {
 				'expires' => $store->{$key}{expires},
+				'key'     => App::Baphomet::Tracks::track_render($key),
 				'hosts'   => App::Baphomet::Marks::mark_hosts( $store->{$key} ),
 				exists( $store->{$key}{value} ) ? ( 'value' => $store->{$key}{value} ) : (),
 			};

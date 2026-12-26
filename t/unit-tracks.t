@@ -6,7 +6,7 @@ use warnings;
 use Test::More;
 use App::Baphomet::Tracks qw( track_key track_get track_put track_prune track_render TRACK_FIELD_CAP );
 
-plan tests => 25;
+plan tests => 28;
 
 my $now = 1_000_000_000;
 
@@ -131,4 +131,15 @@ is( track_prune( \%pruning, $now + 100 ), 0, 'a second prune finds nothing left 
 
 is( track_render('1C36D185729'), '1C36D185729', 'a single key renders as a plain scalar' );
 is_deeply( track_render("mx1\x1f42"), [ 'mx1', '42' ], 'a compound key renders as an array of its components' );
+is_deeply(
+	track_render( track_key( { 'key' => [ 'host', 'user' ] }, { 'host' => 'mx1', 'user' => "a\x1fb" } ) ),
+	[ 'mx1', "a\x1fb" ],
+	'a component with the separator in it comes back as it was'
+);
+is( track_render( track_key( { 'key' => ['user'] }, { 'user' => "a\x1fb" } ) ), "a\x1fb", 'as does a single key' );
+isnt(
+	track_key( { 'key' => [ 'host', 'user' ] }, { 'host' => "a\x1fb", 'user' => 'c' } ),
+	track_key( { 'key' => [ 'host', 'user' ] }, { 'host' => 'a',      'user' => "b\x1fc" } ),
+	'and two transactions do not come to the one record by it'
+);
 is( track_render(undef), undef, 'no key renders as no key' );

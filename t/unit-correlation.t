@@ -126,6 +126,41 @@ is_deeply(
 	'parked fields go under the context and the captures, and are a copy'
 );
 
+# what a offense was hashed of is kept for the completion to say
+pending_park( \%parked, 'maillog', 'jkl', { 'USER' => 'x' }, 0, 60, $now, undef, { 'USER' => 1 } );
+is_deeply(
+	[ pending_complete( \%parked, 'maillog', 'jkl', {}, $now ) ],
+	[ { 'data' => { 'USER' => 'x' }, 'regexp' => 0, 'digested' => { 'USER' => 1 } } ],
+	'what a digest gate hashed is handed back with it'
+);
+
+# the cap of 10000 keys per scope, the expired going first and then the soonest to
+my %keyed = ( 'context' => {}, 'pending' => {} );
+pending_park( \%keyed, 'maillog', 'k' . $_, {}, 0, 1000 + $_, $now ) foreach ( 1 .. 10000 );
+pending_park( \%keyed, 'maillog', 'one more', {}, 0, 60, $now );
+is( scalar( keys( %{ $keyed{pending}{maillog} } ) ), 10000, 'a scope holds pendings under ten thousand keys at the most' );
+ok( !exists( $keyed{pending}{maillog}{k1} ),        'the soonest to expire being dropped for one more' );
+ok( exists( $keyed{pending}{maillog}{'one more'} ), 'which is held' );
+pending_park( \%keyed, 'maillog', 'k2', {}, 0, 60, $now );
+is( scalar( @{ $keyed{pending}{maillog}{k2} } ), 2, 'and another under a key there is drops nothing' );
+pending_park( \%keyed, 'authlog', 'k1', {}, 0, 60, $now );
+is( scalar( keys( %{ $keyed{pending}{maillog} } ) ), 10000, 'nor does one of another scope' );
+pending_park( \%keyed, 'maillog', 'later', {}, 0, 60, $now + 5000 );
+is( scalar( keys( %{ $keyed{pending}{maillog} } ) ), 6001, 'the expired all going when there are any' );
+
+# a value may hold what the values join on
+isnt(
+	correlation_key( [ 'a', 'b' ], { 'a' => "x\0y", 'b' => 'z' } ),
+	correlation_key( [ 'a', 'b' ], { 'a' => 'x', 'b' => "y\0z" } ),
+	'two sets of values with a NUL in them are two keys'
+);
+isnt(
+	correlation_key( [ 'a', 'b' ], { 'a' => "x\x01", 'b' => "\x02y" } ),
+	correlation_key( [ 'a', 'b' ], { 'a' => "x\0\x02y", 'b' => '' } ),
+	'as are ones with what it is escaped with'
+);
+is( correlation_key( [ 'a', 'b' ], { 'a' => 'x', 'b' => 'y' } ), "x\0y", 'and any other key is what it always was' );
+
 # the per key cap of 100, the oldest dropped to make room
 foreach my $pending_int ( 1 .. 105 ) {
 	pending_park( \%parked, 'maillog', 'flood', { 'N' => $pending_int }, 0, 60, $now );

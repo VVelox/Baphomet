@@ -258,6 +258,7 @@ For `marked` it is `marks`, keyed by mark name, each branded key under
 it carrying...
 
 - `expires` :: when the brand fades, epoch
+- `key` :: the branded key, a compound one split into its parts
 - `hosts` :: how many hosts of the fleet set the brand
 - `value` :: the harvested value, where the mark carries one
 

@@ -11,7 +11,7 @@ use warnings;
 use Test::More;
 use List::Util qw( all );
 
-use App::Baphomet::Marks qw( mark_key mark_set mark_unset bound_expiring_store );
+use App::Baphomet::Marks qw( join_key split_key mark_key mark_set mark_unset bound_expiring_store );
 use App::Baphomet::Gate  qw( gate_class compile_rule_gates bind_rule_gates walk_offense );
 
 my $now = 1_000_000_000;
@@ -63,6 +63,26 @@ sub walked {
 } ## end sub walked
 
 #
+# join_key and split_key... a log value may hold what the parts are joined on
+is( join_key( '1.2.3.4', 'bob' ), "1.2.3.4\x1fbob", 'parts are joined on the unit separator' );
+is( join_key('bob'), 'bob', 'and one with none in it is as it is' );
+my %joined;
+foreach my $parts (
+	[ 'a', 'b', 'c' ], [ "a\x1fb", 'c' ], [ 'a', "b\x1fc" ], ["a\x1fb\x1fc"], [ "a\x1e", 'b' ], [ 'a', "\x1eb" ],
+	["a\x1e\x1fb"], [ 'a', "sb" ], ["a\x1esb"], [ '', '' ], [''], ["\x1f"], ["\x1e"], [ '', '', '' ], ["\x1es"], [ "caf\xc3\xa9", '0' ],
+	)
+{
+	my $key   = join_key( @{$parts} );
+	my $shown = join( ', ', map { s/([\x1e\x1f])/sprintf( '<%02x>', ord($1) )/ger } @{$parts} );
+	ok( !exists( $joined{$key} ), 'the parts "' . $shown . '" have a key of their own' );
+	$joined{$key} = 1;
+	is_deeply( [ split_key($key) ], $parts, 'and come back from it' );
+}
+my $crafted = mark_key( { 'vars' => [ 'ip', 'user' ] }, { 'ip' => '1.2.3.4', 'user' => 'bob' }, undef );
+isnt( mark_key( { 'var' => 'user' }, { 'user' => "1.2.3.4\x1fbob" }, undef ), $crafted, 'a var made to look like a vars key is not one' );
+isnt( mark_key( {}, {}, "1.2.3.4\x1fbob" ), $crafted, 'nor is a offender' );
+is( mark_key( { 'var' => 'user' }, {}, '1.2.3.4' ), undef, 'and a var that is not there is still no key' );
+
 # mark_key... the compound join, the single var, the var-less offender
 #
 

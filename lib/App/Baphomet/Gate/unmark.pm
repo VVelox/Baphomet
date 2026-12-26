@@ -7,7 +7,7 @@ no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use App::Baphomet::Gate  qw( settle_offenders );
 use App::Baphomet::Shape qw( check_hash );
-use App::Baphomet::Marks qw( mark_key mark_unset );
+use App::Baphomet::Marks qw( join_key mark_key mark_unset );
 
 =head1 NAME
 
@@ -157,6 +157,7 @@ sub ask {
 		if ( defined( $context->{brandable} ) ) {
 			@keys = grep { $context->{brandable}->($_) } @keys;
 		}
+		@keys = map { join_key($_) } @keys;
 	}
 
 	foreach my $key (@keys) {

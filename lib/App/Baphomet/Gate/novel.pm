@@ -6,7 +6,7 @@ use v5.40;
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use Ref::Util            qw( is_plain_arrayref );
-use App::Baphomet::Marks qw( live_mark mark_key mark_set );
+use App::Baphomet::Marks qw( join_key live_mark mark_key mark_set );
 use App::Baphomet::Shape qw( check_hash );
 
 =head1 NAME
@@ -148,10 +148,10 @@ sub holds {
 
 	# two brands of the one name... the key alone, valued with how often it
 	# has been seen, and the key with the value after it, for each value it
-	# has been seen with. a part of a key never holds the separator, so the
-	# two can not be taken for one another
+	# has been seen with. one has a part more than the other, so the two can
+	# not be taken for one another
 	my $store     = $context->{marks}->();
-	my $value_key = $key . "\x1f" . $value;
+	my $value_key = join_key( ( map { $data->{$_} } @{ $self->{by} } ), $value );
 	my $history   = live_mark( $store, $self->{name}, $key, $now );
 	my $seen      = ( defined($history) && ( $history->{value} // '' ) =~ /^[0-9]+$/ ) ? $history->{value} : 0;
 	my $known     = defined( live_mark( $store, $self->{name}, $value_key, $now ) )    ? 1                 : 0;

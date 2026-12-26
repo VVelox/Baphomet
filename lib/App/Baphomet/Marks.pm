@@ -4,9 +4,11 @@ use v5.40;
 # log data is raw bytes of unknown encoding... under unicode_strings \s, \w,
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
-use Exporter qw( import );
+use Exporter   qw( import );
+use List::Util qw( max );
 
-our @EXPORT_OK = qw( mark_key live_mark mark_hosts value_verdict mark_set mark_unset bound_expiring_store );
+our @EXPORT_OK
+	= qw( join_key split_key mark_key live_mark mark_hosts value_verdict mark_set mark_unset bound_expiring_store );
 
 =head1 NAME
 
@@ -46,12 +48,52 @@ a fleet that have set it.
 
 =head1 FUNCTIONS
 
+=head2 join_key
+
+Joins the parts of a key into the one string a store keeps it under, on the
+unit separator, C<\x1f>. A log value can hold one of those, so one in a part
+is escaped, and two different lists of parts never come to the one key... with
+out that a account named for the parts of another key would be taken for it. A
+part that has none is in the key as it is.
+
+Every key of a mark, a tracked record, and a window of the C<limit> gate and
+its kin is made by this, a key of the one part included. L</split_key> is the
+way back.
+
+    my $key = join_key( '192.0.2.7', 'neti' );    # "192.0.2.7\x1fneti"
+
+=cut
+
+sub join_key {
+	my (@parts) = @_;
+
+	# \x1e leads a escape, so has to be escaped as well
+	return join( "\x1f", map { s/([\x1e\x1f])/$1 eq "\x1f" ? "\x1es" : "\x1ee"/ger } @parts );
+}
+
+=head2 split_key
+
+Returns the list of parts a key was joined from, each as it was.
+
+    my @parts = split_key($key);    # ( '192.0.2.7', 'neti' )
+
+=cut
+
+sub split_key {
+	my ($key) = @_;
+
+	# split makes no parts at all of a empty string, which is a key of one
+	my @parts = $key eq '' ? ('') : split( /\x1f/, $key, -1 );
+
+	return map { s/\x1e([es])/$1 eq 's' ? "\x1f" : "\x1e"/ger } @parts;
+}
+
 =head2 mark_key
 
 Resolves a mark entry's key against a line... C<vars> joins each named
-capture's value on the unit separator into one compound key, C<var> takes
-that capture alone, and neither takes the passed offender IP. Any piece
-missing means no key at all, a undef... never a partial join.
+capture's value into one compound key, C<var> takes that capture alone, and
+neither takes the passed offender IP, L</join_key> making the key of whichever
+it is. Any piece missing means no key at all, a undef... never a partial join.
 
     my $key = mark_key( $entry, $data, $ip );
 
@@ -68,14 +110,12 @@ sub mark_key {
 			}
 			push( @parts, $data->{$var} );
 		}
-		return join( "\x1f", @parts );
+		return join_key(@parts);
 	} ## end if ( defined( $entry->{vars} ) )
 
-	if ( defined( $entry->{var} ) ) {
-		return $data->{ $entry->{var} };
-	}
+	my $value = defined( $entry->{var} ) ? $data->{ $entry->{var} } : $ip;
 
-	return $ip;
+	return defined($value) ? join_key($value) : undef;
 } ## end sub mark_key
 
 =head2 live_mark
@@ -187,10 +227,12 @@ sub bound_expiring_store {
 
 =head2 mark_set
 
-Brands a key into a mark name's store... setting refreshes the expiry
-while the set time stays first-seen, so the sequence gate orders by when
-each stage first fired rather than when it was last touched. A full store
-first drops the expired, then the soonest-expiring. The optional
+Brands a key into a mark name's store... setting refreshes the expiry, but
+never to sooner than a live brand already has, which is how the gallas of a
+fleet take each other's brands as well. The set time stays first-seen, so the
+sequence gate orders by when each stage first fired rather than when it was
+last touched. A full store first drops the expired, then the
+soonest-expiring. The optional
 C<$on_set> callback hears C<< ( $name, $key, $value, $expires, $set ) >>
 after the brand lands... the galla's fleet gossip rides it, a cold caller
 passes none.
@@ -208,15 +250,17 @@ sub mark_set {
 	bound_expiring_store( $store, $key, $now );
 
 	# a live brand keeps when it was first set, a new or lapsed one starts now
-	my $held = $store->{$key};
-	my $set  = $now;
-	if ( defined($held) && defined( $held->{set} ) && $held->{expires} > $now ) {
-		$set = $held->{set};
+	my $held    = live_mark( $store_all, $name, $key, $now );
+	my $set     = $now;
+	my $expires = $now + $ttl;
+	if ( defined($held) ) {
+		$set     = $held->{set} // $now;
+		$expires = max( $expires, $held->{expires} );
 	}
 	# set here, and still set by whichever other hosts a live brand says
-	my $hosts = ( defined($held) && $held->{expires} > $now ) ? $held->{hosts} : undef;
+	my $hosts = defined($held) ? $held->{hosts} : undef;
 	$store->{$key} = {
-		'expires' => $now + $ttl,
+		'expires' => $expires,
 		'set'     => $set,
 		'here'    => 1,
 		defined($value) ? ( 'value' => $value ) : (),
@@ -224,7 +268,7 @@ sub mark_set {
 	};
 
 	if ( defined($on_set) ) {
-		$on_set->( $name, $key, $value, $now + $ttl, $set );
+		$on_set->( $name, $key, $value, $expires, $set );
 	}
 
 	return;

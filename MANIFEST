@@ -531,6 +531,7 @@ t/dns-hostile-names.t
 t/ban-refused.t
 t/forged-hostname.t
 t/galla-bin.t
+t/galla-state.t
 t/galla.t
 t/ignore-ips.t
 t/kur-client-async.t

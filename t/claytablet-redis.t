@@ -129,7 +129,7 @@ is_deeply( [ $dead->read('marks') ], [], 'read on a dead backend is empty' );
 # server, so they skip without it
 SKIP: {
 	eval { require Redis::Fast; };
-	skip( 'Redis::Fast not installed', 21 ) if $@;
+	skip( 'Redis::Fast not installed', 23 ) if $@;
 
 	require File::Temp;
 	my $dir = File::Temp::tempdir( CLEANUP => 1 );
@@ -165,9 +165,11 @@ SKIP: {
 	is( $events->[0]{set},    '1234567890', 'the set time rides along, for the sequence gate' );
 	is( $events->[0]{origin}, 'hostA',      'origin' );
 
-	# a machine skips its own deltas on drain
+	# a machine is handed its own deltas on drain, and told they are its own
 	my ( $own, $own_id ) = $a->mark_drain(undef);
-	is( scalar( @{$own} ), 0, 'a machine does not re-ingest its own brand' );
+	is( scalar( @{$own} ), 1, 'a machine is handed its own brand, to fold in its place' );
+	is( $own->[0]{own}, 1, 'and told that it is its own' );
+	ok( !$events->[0]{own}, 'as another machine is not' );
 
 	# a valueless brand round-trips with no value key
 	$a->mark_publish( 'set', 'seen', '9.9.9.9', undef, time + 600 );
@@ -259,7 +261,9 @@ SKIP: {
 	is( $events->[0]{origin}, 'hostA',   'and the origin' );
 
 	my ( $own, $own_id ) = $la->mark_drain(undef);
-	is( scalar( @{$own} ), 0, 'a machine skips its own live delta' );
+	is( scalar( @{$own} ), 1, 'a machine is handed its own live delta' );
+	is( $own->[0]{own}, 1, 'and told that it is its own' );
+	ok( $own->[0]{at} > time - 60 && $own->[0]{at} < time + 60, 'and when the Redis took it' );
 
 	# a valueless brand and an unset over the wire
 	$la->mark_publish( 'set', 'seen', '9.9.9.9', undef, time + 600 );

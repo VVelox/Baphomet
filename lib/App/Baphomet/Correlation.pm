@@ -117,8 +117,9 @@ sub correlation_key_components {
 =head2 correlation_key
 
 Resolves a compiled key against a line. Each component names a capture, or a
-reserved envelope field when it starts with C<syslog.>, and the values join
-under a separator no log value can carry. Any component missing means no key
+reserved envelope field when it starts with C<syslog.>, and the values join on
+a NUL, one in a value, which JSON can write, being escaped so two different
+sets of values never come to the one key. Any component missing means no key
 at all, a undef... never a partial join.
 
     - components :: Array ref of the key's components, as the rule compiled
@@ -149,7 +150,8 @@ sub correlation_key {
 		if ( !defined($value) ) {
 			return undef;
 		}
-		push( @values, $value );
+		# \x01 is the escape, so has to be escaped itself
+		push( @values, $value =~ s/([\x00\x01])/$1 eq "\x00" ? "\x01\x02" : "\x01\x01"/ger );
 	} ## end foreach my $component ( @{$components} )
 
 	return join( "\x00", @values );
@@ -231,13 +233,16 @@ sub context_get {
 # the most deferred offenses held per correlation key... past it the oldest
 # is dropped, so a key whose capture line never comes can not grow forever
 my $PENDING_PER_KEY_MAX = 100;
+# and the most keys they are held under per scope, as for the context
+my $PENDING_KEYS_MAX = 10000;
 
 =head2 pending_park
 
 Parks a offense that can not be resolved yet under its key, to await a
 capture line with the same key... the line was a offense, just one whose
 context has not arrived. At most 100 wait per key, the oldest dropped to
-make room.
+make room, under at most 10000 keys per scope, the expired being dropped and
+then the key whose newest is the soonest to expire.
 
     - store :: The correlation store.
 
@@ -280,7 +285,22 @@ sub pending_park {
 	if ( defined($digested) ) {
 		$pending{digested} = { %{$digested} };
 	}
-	my $pendings = $store->{pending}{$scope}{$key} //= [];
+	my $scope_pending = $store->{pending}{$scope} //= {};
+	if ( !defined( $scope_pending->{$key} ) && keys( %{$scope_pending} ) >= $PENDING_KEYS_MAX ) {
+		my $soonest;
+		foreach my $held_key ( keys( %{$scope_pending} ) ) {
+			my $expires = $scope_pending->{$held_key}[-1]{expires};
+			if ( $expires <= $now ) {
+				delete( $scope_pending->{$held_key} );
+			} elsif ( !defined($soonest) || $expires < $scope_pending->{$soonest}[-1]{expires} ) {
+				$soonest = $held_key;
+			}
+		}
+		if ( keys( %{$scope_pending} ) >= $PENDING_KEYS_MAX ) {
+			delete( $scope_pending->{$soonest} );
+		}
+	} ## end if ( !defined( $scope_pending->{$key} ) &&...)
+	my $pendings = $scope_pending->{$key} //= [];
 	push( @{$pendings}, \%pending );
 	if ( scalar( @{$pendings} ) > $PENDING_PER_KEY_MAX ) {
 		shift( @{$pendings} );

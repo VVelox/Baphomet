@@ -69,10 +69,10 @@ keys on, brands nothing and goes on.
 
 A brand in the galla's mark store, under its name and key, with the
 `value_var`'s value when there was one. Setting it again refreshes the
-expiry and the value, and keeps the time it was first set, which is what
-`marked`'s `older_than` / `newer_than` and `sequence` read. A line with no
-value for the `value_var` sets the brand with out one, dropping whatever
-value it held.
+expiry, never to sooner than it already had, and the value, and keeps the
+time it was first set, which is what `marked`'s `older_than` / `newer_than`
+and `sequence` read. A line with no value for the `value_var` sets the brand
+with out one, dropping whatever value it held.
 
 Brands are galla state... they cross watchers and rules but not kurs,
 survive a restart on the marks tablet, and over a
