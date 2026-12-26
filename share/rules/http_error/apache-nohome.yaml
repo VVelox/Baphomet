@@ -3,7 +3,7 @@
 # exist, the /~user sort. Based on the fail2ban apache-nohome filter,
 # translated to Baphomet and simplified. No level gate, as httpd 2.4
 # logs this at core:info while 2.2 logs it at error.
-rev: 2
+rev: 3
 msg: "[APACHE] probe for missing user home dir"
 severity: medium
 classtype: web-application-attack
@@ -12,7 +12,9 @@ classtype: web-application-attack
 max_score: 2
 rule_gates:
   - message_regexp:
-      - '^File does not exist: .*/~'
+      # up to the referer and no further, as a page under some /~user/ that is there
+      # may well have a missing image
+      - '^File does not exist: (?:(?!, referer: ).)*/~'
   - ban_var: [ client ]
   - mark:
       name: exploit_attempt
@@ -30,7 +32,27 @@ tests:
         level: "info"
         module: "core"
         code: "AH00128"
+    # with a referer behind it, and with a space ahead of the tilde
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/~root, referer: http://www.example.com/'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25.100000 2014] [core:info] [pid 4101:tid 2992] [client 192.0.2.7:46652] AH00128: File does not exist: /var/www/~root, referer: http://www.example.com/~neti/'
+      found: 1
+      data:
+        client: "192.0.2.7"
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/a b/~root'
+      found: 1
+      data:
+        client: "192.0.2.7"
   negative:
+    # a missing image on a page under a /~user/ that is there
+    - message: '[Fri Jan 03 09:20:25 2014] [error] [client 192.0.2.7] File does not exist: /var/www/a.png, referer: http://www.example.com/~neti/'
+      found: 0
+      undefed: ["client"]
+    - message: '[Fri Jan 03 09:20:25.100000 2014] [core:info] [pid 4101:tid 2992] [client 192.0.2.7:46652] AH00128: File does not exist: /var/www/a.png, referer: http://www.example.com/~neti/'
+      found: 0
+      undefed: ["client"]
     # a missing file with no home directory tilde in the path
     - message: '[Sat Jun 01 02:17:42 2013] [error] [client 192.168.33.1] File does not exist: /var/www/html/index.html'
       found: 0
