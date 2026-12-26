@@ -6,6 +6,7 @@ use strict;
 use warnings;
 use Test::More;
 
+use App::Baphomet::Rule ();
 use App::Baphomet::Gate::extract   ();
 use App::Baphomet::Gate::forwarded ();
 
@@ -116,5 +117,65 @@ ok( !eval { forwarded_gate( 'trusted' => ['the proxies'] ); 1 }, 'a trusted entr
 ok( !eval { App::Baphomet::Gate::forwarded->new( 'type' => 'forwarded', 'args' => { 'var' => 'xff', 'trusted' => '10.0.0.0/8', 'into' => 'C' }, 'where' => 'the gate' ); 1 },
 	'one with no peer is refused' );
 like( $@, qr/^the gate lacks a peer/, 'and says so' );
+
+# each way perl has of naming a capture
+foreach my $named ( '@(?<DOMAIN>.*)', '@(?P<DOMAIN>.*)', q{@(?'DOMAIN'.*)} ) {
+	my $extract = App::Baphomet::Gate::extract->new(
+		'type'  => 'extract',
+		'args'  => { 'var' => 'user', 'regexp' => $named },
+		'where' => 'the gate'
+	);
+	my %named_passage = ( 'parsed' => {}, 'rule' => {}, 'fields' => { 'user' => 'neti@example.org' }, 'fields_owned' => 1 );
+	$extract->ask( \%named_passage );
+	is( $named_passage{fields}{DOMAIN}, 'example.org', $named . ' lifts' );
+
+	# and a http rule, whose fields are fixed, knows the name of it
+	ok(
+		eval {
+			App::Baphomet::Rule->new(
+				'name' => 'http/x',
+				'def'  => {
+					'rule_gates' => [
+						{ 'extract' => { 'var'   => 'path', 'regexp' => $named } },
+						{ 'match'   => [ { 'field' => 'DOMAIN', 'regexp' => 'x' } ] },
+						{ 'ban_var' => ['host'] },
+					],
+				}
+			);
+			1;
+		},
+		'and a http rule may match on what it lifts'
+	) || diag($@);
+} ## end foreach my $named ( '@(?<DOMAIN>.*)', '@(?P<DOMAIN>.*)'...)
+ok(
+	!eval {
+		App::Baphomet::Gate::extract->new(
+			'type'  => 'extract',
+			'args'  => { 'var' => 'user', 'regexp' => '(?<=@).*(?<!x)' },
+			'where' => 'the gate'
+		);
+		1;
+	},
+	'a look behind is no capture'
+);
+
+# as it knows the fields a tracked gate lifts
+ok(
+	eval {
+		App::Baphomet::Rule->new(
+			'name' => 'http/x',
+			'def'  => {
+				'rule_gates' => [
+					{ 'tracked' => { 'name'  => 'seen', 'into' => [ 'WHO', 'WHAT' ] } },
+					{ 'match'   => [ { 'field' => 'WHAT', 'regexp' => 'x' } ] },
+					{ 'track'   => { 'name'  => 'seen', 'key' => 'host' } },
+					{ 'ban_var' => ['host'] },
+				],
+			}
+		);
+		1;
+	},
+	'a http rule may match on what a tracked gate lifts'
+) || diag($@);
 
 done_testing();

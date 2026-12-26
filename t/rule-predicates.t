@@ -135,6 +135,11 @@ write_rule( 'json/enc',
 my $enc = encode_base64( Encode::encode( 'UTF-16LE', 'IEX (New-Object Net.WebClient).DownloadString(x)' ), '' );
 is( matches( 'json/enc', qq({"cmd":"$enc","src":"1.1.1.1"}) ), 1, 'base64 then utf16le decodes a -enc blob' );
 
+# --- a values with nothing in it ---
+write_rule( 'json/novalues', "---\nrule_gates:\n  - gate:\n      - field: event\n        values: []\n" . $tail );
+ok( !eval { $rules->load('json/novalues'); 1 }, 'a legacy entry with a empty values will not load' );
+like( $@, qr/has a empty values, which can never hold/, 'and it says why' );
+
 # --- decode: base64offset ---
 write_rule( 'json/off',
 		  $head
@@ -142,6 +147,11 @@ write_rule( 'json/off',
 		. $tail );
 my $b64_off = encode_base64( 'xx secretword xx', '' );
 is( matches( 'json/off', qq({"blob":"$b64_off","src":"1.1.1.1"}) ), 1, 'base64offset decodes and finds the needle' );
+# wherever in a group of four it starts, and with what is not base64 ahead of it
+foreach my $ahead ( '', 'a', 'ab', 'abc', 'abcd', '-e ', '-enc ', '= ', '-enc=', '--data=', 'cmd \/c ' ) {
+	my $whole = encode_base64( 'the secretword', '' );
+	is( matches( 'json/off', qq({"blob":"$ahead$whole","src":"1.1.1.1"}) ), 1, 'base64offset finds it behind "' . $ahead . '"' );
+}
 
 # --- decode: url ---
 write_rule( 'json/url',

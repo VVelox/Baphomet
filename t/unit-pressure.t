@@ -34,6 +34,7 @@ my $compiled = App::Baphomet::Gate::pressure->new(
 	'args'  => { 'above' => 200, 'seconds' => 60 },
 	'where' => 'the gate'
 );
+is( $compiled->ask( { 'now' => 1000 } ), 1, 'one that was never bound has no count to ask for, so lets the line by' );
 is( $compiled->phase,   'line',    'it is of the line phase' );
 is( $compiled->early,   1,         'and may be asked before anything is made of the line' );
 is( $compiled->{hold},  0,         'it does not hold unless told to' );

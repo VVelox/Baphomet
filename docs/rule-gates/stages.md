@@ -52,8 +52,10 @@ Each stage is a hash of...
 - `skip` :: The most log lines that may come between the sequence's last hit and this one.
   - default :: none
 
-A stage with no `within` still expires a sequence that has waited 600
-seconds on it.
+A stage with no `within` still expires a sequence that has waited more than
+600 seconds on it. The lines a `skip` counts are those of the one file, so on a
+watcher following several it does not bound a hit from another of them, which
+only `within` does.
 
 The stages' regexps are tokened as [`message_regexp`](message_regexp.md)'s
 are, offender tokens and primitive fragments both, but every entry is a

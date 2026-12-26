@@ -30,7 +30,7 @@ rule_gates:
 
 A `by` var that is not a number above nothing leaves the weight as it was.
 With out a `when` it always multiplies. The `when` is judged over the
-offense's found data.
+offense's found data and, for `MESSAGE` on syslog and raw, the line's message.
 
 Several multiply one after another, and over the rule's own
 [`weight`](../rules.md#max_score--find_time--ban_time--weight). A `weight: 2`

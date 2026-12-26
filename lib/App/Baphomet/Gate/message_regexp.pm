@@ -6,7 +6,7 @@ use v5.40;
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use Ref::Util                    qw( is_plain_arrayref is_plain_hashref );
-use App::Baphomet::Gate          qw( passage_fields passage_envelope );
+use App::Baphomet::Gate          qw( passage_fields passage_envelope keep_harvest );
 use App::Baphomet::Shape         qw( check_hash );
 use App::Baphomet::Correlation   qw( correlation_key_components correlation_key context_get pending_park );
 use App::Baphomet::Rules::Tokens qw( compile_tokened_regexp match_tokened );
@@ -270,10 +270,13 @@ sub ask {
 				# message_json and the mungers made of this line are parked
 				# with it, as the capture line that completes it has fields of
 				# its own and they are not this offense's
-				pending_park( $self->{correlation}, $passage->{scope}, $key_value, $caps, $entry_int, $entry->{defer},
-					$passage->{now}, $passage->{fields} );
+				pending_park(
+					$self->{correlation}, $passage->{scope},  $key_value,
+					$caps,                $entry_int,         $entry->{defer},
+					$passage->{now},      $passage->{fields}, $passage->{digested}
+				);
 				last;
-			}
+			} ## end if ( $entry->{defer} )
 
 			# unresolved and not deferred, so this entry is not a offense
 			# here... on to the ones after it
@@ -293,11 +296,7 @@ sub ask {
 		$passage->{refused} = 1;
 	}
 
-	# a record is of the transaction and not of the offenses, so the harvest
-	# takes what the line made before the gates below can judge it away
-	if ( $passage->{rule}{harvests} ) {
-		$passage->{harvest} = [ map { $_->{data} } @{ $passage->{results} // [] } ];
-	}
+	keep_harvest($passage);
 
 	return 1;
 } ## end sub ask

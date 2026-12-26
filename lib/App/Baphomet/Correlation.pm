@@ -259,6 +259,10 @@ make room.
           everything else on completion. A copy is kept, so a later write
           to the passed hash does not reach it.
 
+    - digested :: Optional. Hash ref of the vars a digest gate has put a
+          hash in for the line already, the C<digested> of its passage, for
+          the completion to say so.
+
 Returns nothing.
 
     pending_park( $store, $scope, $key, $caps, 0, 60, $now );
@@ -267,11 +271,14 @@ Returns nothing.
 =cut
 
 sub pending_park {
-	my ( $store, $scope, $key, $caps, $regexp, $defer, $now, $fields ) = @_;
+	my ( $store, $scope, $key, $caps, $regexp, $defer, $now, $fields, $digested ) = @_;
 
 	my %pending = ( 'caps' => $caps, 'regexp' => $regexp, 'expires' => $now + $defer );
 	if ( defined($fields) ) {
 		$pending{fields} = { %{$fields} };
+	}
+	if ( defined($digested) ) {
+		$pending{digested} = { %{$digested} };
 	}
 	my $pendings = $store->{pending}{$scope}{$key} //= [];
 	push( @{$pendings}, \%pending );
@@ -302,8 +309,9 @@ complete, a expired one simply being dropped.
     - now :: The current time, against which the pendings expire.
 
 Returns a list of completions, each a found hash of C<data> and C<regexp>,
-the regexp being the one the deferred offense was parked with. Empty when
-nothing was waiting or all of it had expired.
+the regexp being the one the deferred offense was parked with, and
+C<digested> when it was parked with that. Empty when nothing was waiting or
+all of it had expired.
 
     push( @completions, pending_complete( $store, $scope, $key, $caps, $now ) );
 
@@ -330,10 +338,11 @@ sub pending_complete {
 			@completions,
 			{
 				'data'   => { %{ $pending->{fields} // {} }, %{$context}, %{ $pending->{caps} } },
-				'regexp' => $pending->{regexp}
+				'regexp' => $pending->{regexp},
+				( defined( $pending->{digested} ) ? ( 'digested' => $pending->{digested} ) : () ),
 			}
 		);
-	}
+	} ## end foreach my $pending ( @{$pendings} )
 
 	return @completions;
 } ## end sub pending_complete

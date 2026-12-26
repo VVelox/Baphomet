@@ -168,7 +168,8 @@ my %PREDICATE_STR_OPS = (
 # the decode transforms, each string -> zero or more candidate strings, run
 # left to right over a field value before the operator so an obfuscated payload
 # is compared decoded. a transform that can not decode yields no candidate and
-# that branch drops. base64offset yields the three alignment candidates. the
+# that branch drops. base64offset yields a candidate for each of the four places
+# in a group of four a base64 string with something ahead of it may start. the
 # utf16 ones hand back UTF-8 bytes, which is what they are compared against
 our %PREDICATE_TRANSFORMS = (
 	'lower' => sub { return ( lc( $_[0] ) ); },
@@ -191,20 +192,20 @@ our %PREDICATE_TRANSFORMS = (
 		return ( defined($decoded) && $decoded ne '' ) ? ($decoded) : ();
 	},
 	'base64offset' => sub {
-		my $string = $_[0];
+		# what is not of the alphabet is no part of a group, so is not counted. a
+		# = goes as well, as decoding stops at one, be it the end of the string or
+		# only what is ahead of it, and what is left needs none
+		my $string = $_[0] =~ tr{A-Za-z0-9+/}{}cdr;
 		my @out;
-		foreach my $offset ( 0, 1, 2 ) {
-			my $slice = substr( $string, $offset );
-			my $trim  = length($slice) - ( length($slice) % 4 );
-			if ( $trim <= 0 ) {
-				next;
+		foreach my $offset ( 0 .. 3 ) {
+			if ( $offset >= length($string) ) {
+				last;
 			}
-			my $decoded;
-			eval { $decoded = decode_base64( substr( $slice, 0, $trim ) ); };
-			if ( defined($decoded) && $decoded ne '' ) {
+			my $decoded = decode_base64( substr( $string, $offset ) );
+			if ( $decoded ne '' ) {
 				push( @out, $decoded );
 			}
-		} ## end foreach my $offset ( 0, 1, 2 )
+		}
 		return @out;
 	},
 	'utf16le' => sub {
@@ -734,6 +735,9 @@ sub compile_gates {
 			if ( !is_plain_arrayref( $entry->{values} ) ) {
 				die( $where . ' is not a hash with a field and a values array' );
 			}
+			if ( !@{ $entry->{values} } ) {
+				die( $where . ' has a empty values, which can never hold' );
+			}
 			foreach my $key ( keys( %{$entry} ) ) {
 				if ( $key !~ /^(?:field|values)$/ ) {
 					die( $where . ' has the unknown key "' . $key . '"' );
@@ -1098,9 +1102,20 @@ sub compile_condition {
 		return $node;
 	};
 
-	my $ast = $parse_or->();
-	if ( $pos != scalar(@tokens) ) {
-		die( $where . ' has trailing tokens after "' . $tokens[$pos] . '"' );
+	my $ast;
+	my $parsed = eval {
+		$ast = $parse_or->();
+		if ( $pos != scalar(@tokens) ) {
+			die( $where . ' has trailing tokens after "' . $tokens[$pos] . '"' );
+		}
+		1;
+	};
+	my $error = $@;
+	# each of them holds the next, so they would never be freed of themselves, nor
+	# would the selections they hold
+	undef($_) foreach ( $parse_or, $parse_and, $parse_not, $parse_primary );
+	if ( !$parsed ) {
+		die($error);
 	}
 
 	return $ast;

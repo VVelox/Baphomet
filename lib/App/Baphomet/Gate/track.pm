@@ -170,6 +170,7 @@ sub ask {
 		$passage->{sweep} = $sources;
 	} ## end if ( !defined($sources) )
 
+	my %tallied;
 	foreach my $data ( @{$sources} ) {
 		my $key = track_key( $self, $data );
 		if ( !defined($key) ) {
@@ -187,9 +188,10 @@ sub ask {
 
 		track_put( $store, $self->{name}, $key, \%fields, $self->{ttl}, $passage->{now} );
 
-		# the tally, one more for the line... kept out of a record already
+		# the tally, one more for the line however many offenses of it are of
+		# the one record... kept out of a record already
 		# at the cap of fields that has no such field yet, as any other is
-		if ( defined( $self->{count} ) ) {
+		if ( defined( $self->{count} ) && !$tallied{$key}++ ) {
 			my $held   = $store->{ $self->{name} }{$key}{fields};
 			my $at_cap = keys( %{$held} ) >= App::Baphomet::Tracks::TRACK_FIELD_CAP();
 			if ( exists( $held->{ $self->{count} } ) || !$at_cap ) {
@@ -198,7 +200,7 @@ sub ask {
 				my $tally = $held->{ $self->{count} } // 0;
 				$held->{ $self->{count} } = ( $tally =~ /^[0-9]+$/ ? $tally : 0 ) + 1;
 			}
-		} ## end if ( defined( $self->{count} ) )
+		} ## end if ( defined( $self->{count} ) && !$tallied...)
 	} ## end foreach my $data ( @{$sources} )
 
 	return 1;

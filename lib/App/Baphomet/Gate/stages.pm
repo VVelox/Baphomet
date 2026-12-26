@@ -6,7 +6,7 @@ use v5.40;
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use List::Util                   qw( uniqstr );
-use App::Baphomet::Gate          qw( passage_envelope );
+use App::Baphomet::Gate          qw( passage_envelope keep_harvest );
 use App::Baphomet::Shape         qw( check_hash check_entries );
 use App::Baphomet::Marks         qw( bound_expiring_store );
 use App::Baphomet::Correlation   qw( correlation_key_components correlation_key );
@@ -81,7 +81,9 @@ Each stage is a hash of...
           sequence, 600 when a sequence is waiting on a stage with out one.
 
     - skip :: Optional. The most lines of the log that may come between the
-          last hit of the sequence and this one.
+          last hit of the sequence and this one. Lines are only counted with in
+          the one file, so it does not bound a hit from another file of the
+          watcher, which is left to the C<within>.
 
 It is the whole matcher, so a rule with one can have no C<message_regexp>,
 C<capture_regexp>, or C<message_json>. Only a syslog or raw rule can have
@@ -219,7 +221,9 @@ sub sweep_state {
 } ## end sub sweep_state
 
 # how long, in seconds, a sequence waits for its next stage when that stage
-# names no within of its own... also the life of one just opened
+# names no within of its own... also the life of one just opened. a hit exactly
+# that long after the last is still in time, as it is at a within, so a sequence
+# expires the second after
 my $DEFAULT_WITHIN = 600;
 
 =head2 ask
@@ -305,6 +309,7 @@ sub ask {
 			&& defined( $stage->{skip} )
 			&& defined($seq)
 			&& defined( $sequence->{last_seq} )
+			&& ( $passage->{line_ctx}{source} // '' ) eq ( $sequence->{last_source} // '' )
 			&& ( $seq - $sequence->{last_seq} - 1 ) > $stage->{skip} )
 		{
 			$gap_ok = 0;
@@ -338,7 +343,7 @@ sub ask {
 		'hits'      => [],
 		'last_time' => $now,
 		'last_seq'  => undef,
-		'expires'   => $now + $DEFAULT_WITHIN,
+		'expires'   => $now + $DEFAULT_WITHIN + 1,
 	};
 	$self->_hit( $passage, $store, $key_value, 0, $caps );
 
@@ -375,16 +380,18 @@ sub _hit {
 	push( @{ $sequence->{hits} }, { 'stage' => $stage_int, 'time' => $now, 'line' => $passage->{message} } );
 	$sequence->{last_time} = $now;
 	$sequence->{last_seq}  = $passage->{line_ctx}{seq};
+	# the seq is a count of the lines of the one file
+	$sequence->{last_source} = $passage->{line_ctx}{source};
 
 	if ( $sequence->{count} < $stage->{count} ) {
-		$sequence->{expires} = $now + ( $stage->{within} // $DEFAULT_WITHIN );
+		$sequence->{expires} = $now + ( $stage->{within} // $DEFAULT_WITHIN ) + 1;
 		return;
 	}
 
 	if ( $stage_int < $#{ $self->{stages} } ) {
 		$sequence->{stage}++;
 		$sequence->{count}   = 0;
-		$sequence->{expires} = $now + ( $self->{stages}[ $sequence->{stage} ]{within} // $DEFAULT_WITHIN );
+		$sequence->{expires} = $now + ( $self->{stages}[ $sequence->{stage} ]{within} // $DEFAULT_WITHIN ) + 1;
 		return;
 	}
 
@@ -399,6 +406,7 @@ sub _hit {
 	$passage->{own}     = { 'data' => $data, 'regexp' => undef, 'stages' => $sequence->{hits} };
 	$passage->{refused} = 0;
 	unshift( @{ $passage->{results} //= [] }, $passage->{own} );
+	keep_harvest($passage);
 
 	return;
 } ## end sub _hit

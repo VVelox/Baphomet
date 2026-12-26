@@ -27,6 +27,9 @@ is( with( '/%zz%4', 'url' ),            '/%zz%4',        'a % that is no escape 
 is( with( '/%c0%afetc', 'url', 'overlong' ), '//etc', 'overlong makes a two byte form of / the /' );
 is( with( "/a\xc0\xaeb", 'overlong' ),        '/a.b',  'and a two byte form of .' );
 is( with( "/a\xe0\x80\xaeb", 'overlong' ),    '/a.b',  'and a three byte one' );
+is( with( "/\xe0\x81\xa1dmin", 'overlong' ), '/admin', 'and a three byte one of a letter' );
+is( with( '/%e0%81%b7p-login.php', 'url', 'overlong' ), '/wp-login.php', 'one that is url encoded too' );
+is( with( "/\xe0\xa4\x85", 'overlong' ), "/\xe0\xa4\x85", 'a real three byte character is left be' );
 is( with( '/%u002e%u002e/x', 'overlong' ),    '/../x', 'and the %u form IIS takes' );
 is( with( "/\xc3\xa9t\xc3\xa9", 'overlong' ), "/\xc3\xa9t\xc3\xa9", 'and leaves a real two byte character be' );
 
@@ -67,6 +70,8 @@ is( with( '/a/../b#frag', 'dot_segment', 'query' ),     '/b',         'a fragmen
 is( with( '/%3f/../x?q', 'url', 'dot_segment' ),        '/x?q',       'a %3f is part of the path, the split being made ahead of the decode' );
 is( with( '/a/%2e%2e/b', 'dot_segment', 'url' ),        '/b',         'url is done ahead of dot_segment whatever order they are named in' );
 is( with( '/a/..%5c..%5cetc', 'url', 'backslash', 'dot_segment_below' ), '/../etc', 'and backslash ahead of it too' );
+is( with( '/;x/manager/html', 'params', 'slashes' ), '/manager/html', 'params is done ahead of slashes, a segment of only them leaving a run' );
+is( with( '/a/..;x/;y//b', 'params', 'slashes', 'dot_segment' ), '/b', 'and ahead of dot_segment' );
 is( with( '/A/%2E%2E/WP-LOGIN.PHP', 'url', 'dot_segment', 'lower' ), '/wp-login.php', 'lower last of all' );
 is( with( '//x/..//%77P-login.php?a=1', qw( url overlong nul backslash slashes params dot_segment lower ) ),
 	'/wp-login.php?a=1', 'all of them' );

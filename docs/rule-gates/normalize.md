@@ -42,8 +42,8 @@ for... `dot_segment` ahead of `url` would leave `%2e%2e` a segment.
 - `overlong` :: The overlong UTF-8 forms of an ASCII byte, and IIS's `%u00XX` form, made the byte they stand for.
 - `nul` :: Everything from a NUL on cut off.
 - `backslash` :: Each `\` made a `/`, as IIS takes it.
-- `slashes` :: Each run of `/` made one.
 - `params` :: The `;name=value` parameters of each segment cut off.
+- `slashes` :: Each run of `/` made one.
 - `dot_segment` :: The `.` and `..` segments resolved as a server resolves them, a `..` above `/` dropped.
 - `dot_segment_below` :: The same, but a `..` above `/` kept.
 - `lower` :: Lower case, for a server that does not tell the cases apart.
@@ -54,7 +54,8 @@ backend that decodes twice... `%2577` is `%77` once and `w` twice.
 `overlong` makes IIS's `%u002f` a `/` on its own, and `%c0%af` one once
 `url` has decoded it to its two bytes. `nul` is for a backend that reads a
 path as a C string, where `/x.php%00.jpg`, decoded, is `/x.php`.
-`params` is for Tomcat, whose `/admin;x=1/` is `/admin/`. With out `query`
+`params` is for Tomcat, whose `/admin;x=1/` is `/admin/`, and whose
+`/;x/admin/` is too with `slashes` after it. With out `query`
 the query is put back after the path as it was given.
 
 `dot_segment` makes `/../../etc/passwd` `/etc/passwd`. `dot_segment_below`

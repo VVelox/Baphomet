@@ -163,7 +163,7 @@ sub bound {
 #             microseconds, or a ISO 8601 datetime
 #
 # returns the list ( $wday, $hhmm ), or a empty list when the value does not
-# parse.
+# parse, is not one from end to end, or is of a day there is none of.
 #
 #   my ( $wday, $hhmm ) = _time_fields('2021-01-04T10:30:00Z');    # ( 1, 1030 )
 sub _time_fields {
@@ -182,12 +182,19 @@ sub _time_fields {
 	eval {
 		require Time::Piece;
 		my $iso = $value;
-		# the fraction of a second, then the zone, then the T between the
-		# date and the time
+		# the fraction of a second, then the zone, by offset or by name, then
+		# the T between the date and the time
 		$iso =~ s/[.,][0-9]+//;
-		$iso =~ s/(?:Z|[+-][0-9]{2}:?[0-9]{2})$//;
-		$iso =~ s/T/ /;
+		$iso =~ s/\s*(?:(?![AaPp][Mm]\s*$)[A-Za-z]{1,5}|[+-][0-9]{2}(?::?[0-9]{2})?)\s*$//;
+		$iso =~ s/T/ /i;
+		# strptime only warns of what is left over once it is done
+		local $SIG{__WARN__} = sub { die( $_[0] ); };
 		$time_piece = Time::Piece->strptime( $iso, '%Y-%m-%d %H:%M:%S' );
+		# and reads the 30th of February as the 2nd of March
+		my ($day) = $iso =~ /^\s*[0-9]+-[0-9]+-([0-9]+)/;
+		if ( $time_piece->mday != $day ) {
+			die('no such day');
+		}
 	};
 	if ( !$@ && defined($time_piece) ) {
 		return ( $time_piece->day_of_week, $time_piece->hour * 100 + $time_piece->minute );

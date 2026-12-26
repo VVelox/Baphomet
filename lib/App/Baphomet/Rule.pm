@@ -358,8 +358,8 @@ sub type {
 Returns a hash ref of the fields a line of the rule's type can have, for a
 gate that names one to be checked against, or undef for a type whose lines
 have whatever fields they have. The fields the rule's own gates lift are
-among them... what a gate is told to lift C<into>, under any key ending so,
-and the named captures of a C<extract> gate.
+among them... what a gate is told to lift C<into>, one or a list, under any
+key ending so, and the named captures of a C<extract> gate.
 
     my $known_fields = $rule->known_fields;
 
@@ -389,17 +389,24 @@ sub known_fields {
 			next;
 		}
 		foreach my ( $key, $value ) ( %{$args} ) {
-			if ( $key =~ /(?:^|_)into$/ && defined($value) && ref($value) eq '' ) {
-				$known{$value} = 1;
-			}
-		}
-		if ( $type eq 'extract' && defined( $args->{regexp} ) && ref( $args->{regexp} ) eq '' ) {
-			foreach my $name ( $args->{regexp} =~ /\(\?<([A-Za-z_][A-Za-z0-9_]*)>|%%%%([A-Za-z_][A-Za-z0-9_]*)%%%%/g ) {
-				if ( defined($name) ) {
-					$known{$name} = 1;
+			if ( $key =~ /(?:^|_)into$/ ) {
+				foreach my $name ( is_plain_arrayref($value) ? @{$value} : ($value) ) {
+					if ( defined($name) && ref($name) eq '' ) {
+						$known{$name} = 1;
+					}
 				}
 			}
 		}
+		if ( $type eq 'extract' && defined( $args->{regexp} ) && ref( $args->{regexp} ) eq '' ) {
+			# a capture is named (?<NAME>...), (?'NAME'...), or (?P<NAME>...), or
+			# by a token
+			while ( $args->{regexp}
+				=~ /\(\?(?:P?<([A-Za-z_][A-Za-z0-9_]*)>|'([A-Za-z_][A-Za-z0-9_]*)')|%%%%([A-Za-z_][A-Za-z0-9_]*)%%%%/g
+				)
+			{
+				$known{ $1 // $2 // $3 } = 1;
+			}
+		} ## end if ( $type eq 'extract' && defined( $args->...))
 	} ## end foreach my $entry ( is_plain_arrayref($entries)...)
 	$self->{known_fields} = \%known;
 
@@ -537,7 +544,15 @@ sub walk_line {
 		}
 	} ## end foreach my $gate_int ( $early .. $#{$gates} )
 
-	return stand($passage);
+	my $offenses = stand($passage);
+	if ( defined( $passage->{message} ) ) {
+		# for a gate of the offense phase that tests the MESSAGE
+		foreach my $offense ( @{$offenses} ) {
+			$offense->{message} = $passage->{message};
+		}
+	}
+
+	return $offenses;
 } ## end sub walk_line
 
 =head2 check

@@ -5,7 +5,7 @@ use v5.40;
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
-use App::Baphomet::Gate          qw( own_fields );
+use App::Baphomet::Gate          qw( own_fields keep_harvest );
 use App::Baphomet::Shape         qw( check_entries );
 use App::Baphomet::Rules::Tokens qw( compile_tokened_regexp match_tokened );
 
@@ -163,6 +163,7 @@ sub ask {
 	} else {
 		$passage->{refused} = 1;
 	}
+	keep_harvest($passage);
 
 	return 1;
 } ## end sub ask

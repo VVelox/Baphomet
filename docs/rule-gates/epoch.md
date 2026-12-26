@@ -52,8 +52,9 @@ syslog `Jul 12 08:15:50`, and the two error logs, `Sun Jul 12 08:15:50
 2026` and `2026/07/12 08:15:50`, in that order. A fraction of a second is
 dropped under every format.
 
-A timestamp with no year, as syslog's has none, is taken as this year's, or
-as last year's when that would put it more than a day ahead of the line.
+A timestamp with no year, as syslog's has none, is taken as the latest it can
+be with out being more than a day ahead of the line... this year's or last
+year's, or next year's where the zone is in it already.
 
 ## Where it goes
 

@@ -51,7 +51,8 @@ name in what `baphomet marked` shows.
 is asked... the offense once one has been made, or the line's fields while
 there is none. Written above the matcher it hashes the field, which the
 offense is then made of. Written below, the offense's value, which is where
-a capture of a `message_regexp` is.
+a capture of a `message_regexp` is. What a [`track`](track.md) below it files
+is hashed too, a refused line's included, a record being of those as well.
 
 The line-phase gates above it see the value as it was. Those below it, and
 every gate of the offense phase wherever it is written, see the hash. So an

@@ -106,7 +106,8 @@ sub needs {
 =head2 ask
 
 Returns 0 to turn the line away while the galla has been up for less than
-C<grace> seconds, else 1.
+C<grace> seconds, else 1. One that was never bound, as under C<test_line>,
+has no uptime to ask for and lets every line by.
 
     if ( !$gate->ask($passage) ) { ... }
 
@@ -115,7 +116,8 @@ C<grace> seconds, else 1.
 sub ask {
 	my ($self) = @_;
 
-	my $uptime = $self->{context}{uptime}->();
+	my $uptime_of = $self->{context}{uptime};
+	my $uptime    = defined($uptime_of) ? $uptime_of->() : undef;
 
 	return ( !defined($uptime) || $uptime >= $self->{grace} ) ? 1 : 0;
 }

@@ -140,6 +140,10 @@ is( $var_biz->holds( { ts => $mon_1030 },              undef, 0 ), 1, 'a epoch v
 is( $var_biz->holds( { ts => $mon_1030 * 1_000_000 }, undef, 0 ), 1, 'a journal microsecond epoch is scaled and counts' );
 is( $var_biz->holds( { ts => '2021-01-04T10:30:00Z' }, undef, 0 ), 1, 'a ISO 8601 var inside the window counts' );
 is( $var_biz->holds( { ts => '2021-01-04 03:00:00' },  undef, 0 ), 0, 'a ISO var outside the hours does not count' );
+is( $var_biz->holds( { ts => $_ }, undef, 0 ), 1, 'a ISO var of ' . $_ . ' counts, its zone dropped' )
+	foreach ( '2021-01-04T10:30:00.123456+02:00', '2021-01-04 10:30:00 UTC', '2021-01-04 10:30:00+02', '2021-01-04t10:30:00z' );
+is( $var_biz->holds( { ts => $_ }, undef, 0 ), 0, 'one of ' . $_ . ' is not a time from end to end, or of no day there is' )
+	foreach ( '2021-01-04 10:30:00; x', '2021-01-04 10:30:00 PM', '2021-01-04 10:30:00Z 1', '2021-02-31T10:30:00Z' );
 is( $var_biz->holds( { ts => 'not-a-time' },           undef, 0 ), 0, 'a unparseable var fails closed' );
 is( $var_biz->holds( {},                               undef, 0 ), 0, 'a missing var fails closed' );
 

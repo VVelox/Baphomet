@@ -108,7 +108,7 @@ sub ask {
 	my ( $self, $offense ) = @_;
 
 	my $data = $offense->{data};
-	if ( defined( $self->{when} ) && !gates_pass( $self->{when}, $data, undef ) ) {
+	if ( defined( $self->{when} ) && !gates_pass( $self->{when}, $data, $offense->{message} ) ) {
 		return 1;
 	}
 

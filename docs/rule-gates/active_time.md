@@ -32,15 +32,15 @@ Several windows are unioned. With `vars`, every time named has to pass.
 A window is days of the week, hours, or both (see
 [active time windows](../configuration.md#active-time-windows)).
 
-With out `vars` the gate checks the time the galla read the line, the
-usual case. A found time is read as an epoch, all digits, a journal's
-milliseconds or microseconds scaled down to seconds, or as an ISO 8601
-datetime down to the second. An epoch is judged in the system's local
-time. An ISO datetime is judged at its face value, the zone it names
-dropped and not converted, so `2026-07-12T08:15:50Z` is 08:15 wherever
-the galla runs. A log's raw timestamp string is rarely one of those, so `vars` suits
-JSON or EVE lines carrying a machine timestamp. Leave it off to gate on
-now.
+With out `vars` the gate checks the time the galla read the line, the usual
+case. A found time is read as an epoch, all digits, a journal's milliseconds
+or microseconds scaled down to seconds, or as an ISO 8601 datetime down to
+the second, whole and of a day there is. An epoch is judged in the system's
+local time. An ISO datetime is judged at its face value, the zone it names
+dropped and not converted, so `2026-07-12T08:15:50Z` is 08:15 wherever the
+galla runs. A log's raw timestamp string is rarely one of those, so `vars`
+suits JSON or EVE lines carrying a machine timestamp. Leave it off to gate
+on now.
 
 ## Where it goes
 

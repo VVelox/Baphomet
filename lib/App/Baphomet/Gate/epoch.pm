@@ -82,8 +82,9 @@ The formats that are names...
     - iso8601 :: C<2026-07-12T08:15:50>, a fraction of a second and a zone
           after it or not.
 
-A timestamp with no year is taken as this year's, or as last year's when
-that would put it more than a day ahead of the line.
+A timestamp with no year is taken as the latest it can be with out being
+more than a day ahead of the line... this year's or last year's, or next
+year's where the zone is in it already.
 
 =cut
 
@@ -268,9 +269,12 @@ sub timestamp_epoch {
 
 	foreach my $try ( $format eq 'auto' ? @AUTO_FORMATS : ($format) ) {
 		# a timestamp that is not as the format has it dies or warns
-		my $parsed = eval {
+		# one with no year is read as of a leap year, or the 29th of February
+		# would be the 1st of March in it
+		my $has_year = $try =~ /%[YyGgCcDFxzZs]/;
+		my $parsed   = eval {
 			local $SIG{__WARN__} = sub { die( $_[0] ); };
-			Time::Piece->strptime( $written, $try );
+			Time::Piece->strptime( $has_year ? $written : '2000 ' . $written, $has_year ? $try : '%Y ' . $try );
 		};
 		if ( !defined($parsed) ) {
 			next;
@@ -286,9 +290,10 @@ sub timestamp_epoch {
 			return _zoned_epoch( \@broken, $zone );
 		}
 
-		# no year, so this one's, or the last when that is still to come
+		# no year, so the latest it can be. next year's is first, the line being
+		# in it already east of utc while it is still this one there
 		my $this_year = ( gmtime($now) )[5] + 1900;
-		foreach my $year ( $this_year, $this_year - 1 ) {
+		foreach my $year ( $this_year + 1, $this_year, $this_year - 1 ) {
 			my $epoch = _zoned_epoch( [ @broken[ 0 .. 4 ], $year ], $zone );
 			if ( defined($epoch) && $epoch <= $now + 86400 ) {
 				return $epoch;

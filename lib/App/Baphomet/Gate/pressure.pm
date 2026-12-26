@@ -179,7 +179,8 @@ sub bound {
 
 Returns 1 while the count is above the mark, or was within C<hold> seconds
 ago, else 0. Says so through the context's C<notice> each time that
-changes.
+changes. One that was never bound, as under C<test_line>, has no count to
+ask for and lets every line by.
 
     if ( !$gate->ask($passage) ) { ... }
 
@@ -187,6 +188,10 @@ changes.
 
 sub ask {
 	my ( $self, $passage ) = @_;
+
+	if ( !defined( $self->{context}{pressure} ) ) {
+		return 1;
+	}
 
 	my $now   = $passage->{now} // time;
 	my $count = $self->{context}{pressure}->( $self->{scope}, $self->{seconds}, $now );

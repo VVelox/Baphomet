@@ -115,12 +115,12 @@ Values are compared as UTF-8 bytes, whatever parser read the line. A rule may
 name `josé` and match it, but `nocase` folds only ASCII letters, and that `é`
 is two bytes to `length` and to a `.` in a regexp.
 
-The `decode` transforms are `base64`, `base64offset` (the three alignment
-candidates), `utf16le` / `utf16be` / `utf16` (`wide` being an alias for
-`utf16le`), `windash`, `url`, `lower`, and `upper`. A transform that can not
-decode a value drops that candidate, so a bad decode simply does not match.
-`decode: [ base64, utf16le ]` with `op: contains` is the PowerShell `-enc`
-shape.
+The `decode` transforms are `base64`, `base64offset` (a candidate for each
+of the four places it may start in a group), `utf16le` / `utf16be` / `utf16`
+(`wide` being an alias for `utf16le`), `windash`, `url`, `lower`, and
+`upper`. A transform that can not decode a value drops that candidate, so a
+bad decode simply does not match. `decode: [ base64, utf16le ]` with
+`op: contains` is the PowerShell `-enc` shape.
 
 What a `field` names depends on the type... a regexp capture (syslog, raw),
 a flattened dotted path (json), a parsed access or error log field (http,
@@ -173,6 +173,7 @@ below it still harvests, but nothing is counted and the rule did not fire.
 - a list that is empty or not a list :: "is not a array or is empty"
 - an entry with no `field` :: "is not a hash with a field"
 - a legacy entry with no `values` list :: "is not a hash with a field and a values array"
+- a legacy entry with an empty one :: "has a empty values, which can never hold"
 - a key neither form knows :: "has the unknown key ..."
 - a legacy value that is not a string :: "contains a non-string entry"
 - a legacy `//regexp//` that does not compile :: "does not compile"

@@ -602,8 +602,10 @@ t/stop-wait.t
 t/subject-vars.t
 t/subnet-bans.t
 t/tracked.t
+t/unit-condition-freed.t
 t/unit-correlation.t
 t/unit-rule-gates.t
+t/unit-line-gates.t
 t/unit-marks.t
 t/unit-namtar.t
 t/unit-shape.t

@@ -6,6 +6,7 @@ use v5.40;
 no feature 'unicode_strings';
 use parent 'App::Baphomet::Gate';
 use Digest::SHA          qw( hmac_sha256_hex );
+use Scalar::Util         qw( refaddr );
 use App::Baphomet::Gate  qw( own_fields passage_fields );
 use App::Baphomet::Shape qw( check_hash );
 
@@ -42,7 +43,10 @@ the name.
 It reads what stands when it is asked... a offense when one has been made
 above it, or the line's fields while there is none yet. Written above the
 matcher it hashes the field, which the offense is then made of. Written
-below, the offense's value.
+below, the offense's value. What a C<track> gate below it would file is
+hashed as well, whether or not the offense stands, as a record is of a line
+that was refused too. A offense left waiting that has been hashed already is
+not hashed again when a later line completes it.
 
 Gates of the line phase above it see the value as it was, and those below,
 and every gate of the offense phase, the hash. So a gate that has to read
@@ -156,8 +160,10 @@ sub needs {
 
 =head2 ask
 
-Hashes the value in each offense standing, or in the line's fields while
-there is none. Always returns 1.
+Hashes the value in each offense standing, in what the line's own offense
+was before a gate refused it, and in the line's fields. A gate with no key
+to hash under, as one that was never bound, leaves everything as it was.
+Always returns 1.
 
     $gate->ask($passage);
 
@@ -166,23 +172,54 @@ there is none. Always returns 1.
 sub ask {
 	my ( $self, $passage ) = @_;
 
-	my @targets = map { $_->{data} } @{ $passage->{results} // [] };
-	if ( !@targets && !defined( $passage->{own} ) && !$passage->{refused} ) {
-		my $fields = passage_fields($passage);
-		if ( defined($fields) && defined( $fields->{ $self->{var} } ) ) {
-			# writes to the fields, which every rule on the line may share
-			@targets = ( own_fields($passage) );
-		}
+	my $key = $self->{context}{digest_key};
+	if ( !defined($key) ) {
+		return 1;
 	}
 
-	my $key = $self->{context}{digest_key};
-	foreach my $data (@targets) {
+	# the one hash of data may be in more than one of the places below, and is
+	# only to be hashed the once... seen holds the address of each that has been
+	my %seen;
+	my %not_own;
+	my @targets;
+	foreach my $offense ( @{ $passage->{results} // [] } ) {
+		if ( defined( $offense->{digested} ) && $offense->{digested}{ $self->{into} } ) {
+			# left waiting by a earlier line, this gate having been asked of it then
+			$seen{ refaddr( $offense->{data} ) } = 1;
+			next;
+		}
+		push( @targets, $offense->{data} );
+		if ( !defined( $passage->{own} ) || $offense != $passage->{own} ) {
+			$not_own{ refaddr( $offense->{data} ) } = 1;
+		}
+	} ## end foreach my $offense ( @{ $passage->{results} //...})
+
+	# a track gate files a line whose offense was refused as well, from what it
+	# was before that or from the line's fields, so those can not keep the value
+	my @filed  = @{ $passage->{harvest} // [] };
+	my $fields = passage_fields($passage);
+	if ( defined($fields) && defined( $fields->{ $self->{var} } ) ) {
+		# writes to the fields, which every rule on the line may share
+		push( @filed, own_fields($passage) );
+	}
+	# and what a track gate above this one took them from is not to be used by
+	# one below it
+	delete( $passage->{sweep} );
+
+	foreach my $data ( @targets, @filed ) {
+		if ( $seen{ refaddr($data) }++ ) {
+			next;
+		}
 		my $value = $data->{ $self->{var} };
 		if ( !defined($value) || ref($value) ne '' ) {
 			next;
 		}
 		$data->{ $self->{into} } = digest_of( $value, $key );
-	}
+		# for the gates that leave the line's own offense waiting to say so of it
+		if ( !$not_own{ refaddr($data) } ) {
+			$passage->{digested}{ $self->{into} } = 1;
+		}
+	} ## end foreach my $data ( @targets, @filed )
 
 	return 1;
 } ## end sub ask

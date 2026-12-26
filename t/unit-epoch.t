@@ -6,6 +6,7 @@ use 5.006;
 use strict;
 use warnings;
 use Test::More;
+use Time::Local qw( timegm );
 
 use App::Baphomet::Gate::epoch qw( timestamp_epoch );
 use App::Baphomet::Gate::fresh ();
@@ -46,6 +47,22 @@ is( timestamp_epoch( 'Dec 31 23:59:59', 'auto', 'utc', $now ),
 	1767225599, 'a timestamp with no year that would be months ahead is last year\'s' );
 is( timestamp_epoch( 'Jul 13 12:00:00', 'auto', 'utc', $now ),
 	$instant + 81850, 'one less than a day ahead is this year\'s, the clock that wrote it running fast' );
+
+# at New Year the year is not the same everywhere... half past eight in the
+# morning of the 1st at +09:00 is half past eleven the night before in utc
+my $new_year = timegm( 0, 30, 23, 31, 11, 2026 );
+is( timestamp_epoch( 'Jan  1 08:30:00', 'auto', '+09:00', $new_year ), $new_year, 'a stamp of the new year east of utc is of now' );
+is( timestamp_epoch( 'Dec 31 18:30:00', 'auto', '-05:00', $new_year ), $new_year, 'and one of the old year west of it' );
+is( timestamp_epoch( 'Dec 31 23:30:00', 'auto', 'utc', $new_year + 3600 ), $new_year, 'and one of the old year a hour into the new' );
+
+# the 29th of February, which only some years have
+is( timestamp_epoch( 'Feb 29 12:00:00', 'auto', 'utc', timegm( 0, 0, 13, 29, 1, 2028 ) ),
+	timegm( 0, 0, 12, 29, 1, 2028 ), 'the 29th of February is itself in a leap year' );
+is( timestamp_epoch( 'Feb 29 12:00:00', 'auto', 'utc', timegm( 0, 0, 13, 5, 0, 2029 ) ),
+	timegm( 0, 0, 12, 29, 1, 2028 ), 'and last year\'s in the one after' );
+is( timestamp_epoch( 'Feb 29 12:00:00', 'auto', 'utc', timegm( 0, 0, 13, 5, 5, 2027 ) ), undef, 'and none at all with no leap year near' );
+is( timestamp_epoch( '29.02 12:00', '%d.%m %H:%M', 'utc', timegm( 0, 0, 13, 1, 2, 2028 ) ),
+	timegm( 0, 0, 12, 29, 1, 2028 ), 'in a format of its own as well' );
 
 # the host's own zone, checked against what perl makes of the same parts
 is( timestamp_epoch( '2026-07-12 13:15:50', 'iso8601', 'local', $now ),

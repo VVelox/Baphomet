@@ -63,10 +63,11 @@ hit, so name only what the server does.
 
     - backslash :: Each C<\> made a C</>, as IIS takes it.
 
-    - slashes :: Each run of C</> made one.
-
     - params :: The C<;name=value> parameters of each segment cut off, as
-          Tomcat's C</admin;x=1/> is C</admin/>.
+          Tomcat's C</admin;x=1/> is C</admin/>. Ahead of C<slashes>, as a
+          segment that is nothing but parameters leaves a run of them.
+
+    - slashes :: Each run of C</> made one.
 
     - dot_segment / dot_segment_below :: Never both. The C<.> and C<..>
           segments resolved. C<dot_segment> does it as a server does, a C<..>
@@ -93,7 +94,7 @@ A entry is told...
 =cut
 
 # the steps, in the order they are done in
-my @OP_ORDER  = qw( url overlong nul backslash slashes params dot_segment dot_segment_below lower query );
+my @OP_ORDER  = qw( url overlong nul backslash params slashes dot_segment dot_segment_below lower query );
 my %KNOWN_OPS = map { $_ => 1 } @OP_ORDER;
 
 my $SHAPE = {
@@ -222,7 +223,7 @@ sub normalize_path {
 		# needs, in two bytes or in three
 		$target =~ s/%u00([0-7][0-9A-Fa-f])/chr( hex($1) )/ge;
 		$target =~ s/([\xc0\xc1])([\x80-\xbf])/chr( ( ( ord($1) & 0x1f ) << 6 ) | ( ord($2) & 0x3f ) )/ge;
-		$target =~ s/\xe0\x80([\x80-\xbf])/chr( ord($1) & 0x3f )/ge;
+		$target =~ s/\xe0([\x80\x81])([\x80-\xbf])/chr( ( ( ord($1) & 0x01 ) << 6 ) | ( ord($2) & 0x3f ) )/ge;
 	}
 
 	if ( $ops->{nul} ) {
@@ -231,11 +232,11 @@ sub normalize_path {
 	if ( $ops->{backslash} ) {
 		$target =~ tr{\\}{/};
 	}
-	if ( $ops->{slashes} ) {
-		$target =~ s{/{2,}}{/}g;
-	}
 	if ( $ops->{params} ) {
 		$target =~ s{;[^/]*}{}g;
+	}
+	if ( $ops->{slashes} ) {
+		$target =~ s{/{2,}}{/}g;
 	}
 
 	if ( $ops->{dot_segment} || $ops->{dot_segment_below} ) {

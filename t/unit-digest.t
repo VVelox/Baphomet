@@ -7,6 +7,9 @@ use warnings;
 use Test::More;
 
 use Digest::SHA qw( hmac_sha256_hex );
+use App::Baphomet::Gate         qw( bind_rule_gates );
+use App::Baphomet::Parser       ();
+use App::Baphomet::Rule         ();
 use App::Baphomet::Gate::digest     qw( digest_of );
 use App::Baphomet::Gate::concurrent ();
 
@@ -43,6 +46,77 @@ is( $own{data}{USER},    'neti',                    'and leaves the var as it wa
 %passage = ( 'parsed' => {}, 'rule' => {}, 'fields' => { 'SRC' => '203.0.113.9' }, 'fields_owned' => 1 );
 $gate->ask( \%passage );
 ok( !exists( $passage{fields}{USER} ), 'a value that is not there is not made up' );
+
+# with no key to hash under, as it has when it was never bound, it does nothing
+my $unbound = App::Baphomet::Gate::digest->new( 'type' => 'digest', 'args' => { 'var' => 'USER' }, 'where' => 'the gate' );
+%passage = ( 'parsed' => {}, 'rule' => {}, 'fields' => { 'USER' => 'neti' }, 'fields_owned' => 1 );
+is( $unbound->ask( \%passage ), 1,      'one that was never bound lets the line by' );
+is( $passage{fields}{USER},     'neti', 'and leaves the value as it was' );
+
+#
+# what a record is filed from, and a offense left waiting
+#
+
+# the rule of the passed gates, of the json type, and its gates bound with the key
+sub digesting_rule {
+	my (@gates) = @_;
+
+	my $rule = App::Baphomet::Rule->new( 'name' => 'json/x', 'def' => { 'rule_gates' => [ @gates, { 'ban_var' => ['ip'] } ] } );
+	return ( $rule, bind_rule_gates( $rule->rule_gates, { 'digest_key' => $key }, 'w' ) );
+}
+
+# takes a line down those gates, returning the offenses it made
+sub walked {
+	my ( $rule, $bound, $line, %line_ctx ) = @_;
+
+	return $rule->walk_line( $bound, App::Baphomet::Parser::parse( 'json', $line ), 'w', { 'now' => 1000, %line_ctx } );
+}
+
+my $hash    = digest_of( 'neti', $key );
+my @matcher = ( { 'match' => [ { 'field' => 'user', 'regexp' => '^(?<WHO>.*)$' } ] } );
+my $refuses = { 'gate' => [ { 'field' => 'kind', 'values' => ['bad'] } ] };
+my $files   = { 'track' => { 'name' => 'seen', 'key' => 'id' } };
+foreach my $var ( 'user', 'WHO' ) {
+	foreach my $order (
+		[ 'ahead of the refusal', @matcher, { 'digest' => { 'var' => $var } }, $refuses, $files ],
+		[ 'below the refusal',    @matcher, $refuses, { 'digest' => { 'var' => $var } }, $files ],
+		)
+	{
+		my ( $desc, @gates ) = @{$order};
+		my ( $rule, $bound ) = digesting_rule(@gates);
+		my %tracked;
+		is( scalar( @{ walked( $rule, $bound, '{"user":"neti","kind":"ok","id":"7"}', 'tracked' => \%tracked ) } ),
+			0, 'the line is refused' );
+		is( $tracked{seen}{7}{fields}{$var}, $hash, 'and with a digest ' . $desc . ' its record has the hash of ' . $var );
+	}
+} ## end foreach my $var ( 'user', 'WHO' )
+
+my $context = { 'capture' => [ { 'gate' => [ { 'field' => 't', 'values' => ['c'] } ], 'key' => 'id' } ] };
+my $offends = { 'match' => [ { 'field' => 't', 'regexp' => '^o$' } ] };
+my $waits   = { 'key' => { 'key' => 'id', 'defer' => 60 } };
+my $hashes  = { 'digest' => { 'var' => 'user' } };
+foreach my $order (
+	[ 'above the matcher',        $context, $hashes,  $offends, $waits ],
+	[ 'above what parks it',      $context, $offends, $hashes,  $waits ],
+	[ 'below what parks it',      $context, $offends, $waits,   $hashes ],
+	[ 'below it with a record',   $context, $offends, $waits,   $hashes, $files ],
+	)
+{
+	my ( $desc, @gates ) = @{$order};
+	my ( $rule, $bound ) = digesting_rule(@gates);
+	my %tracked;
+	is( scalar( @{ walked( $rule, $bound, '{"t":"o","user":"neti","id":"7"}', 'tracked' => \%tracked ) } ),
+		0, 'a offense is left waiting' );
+	my $completed = walked( $rule, $bound, '{"t":"c","id":"7","ip":"192.0.2.1"}', 'tracked' => \%tracked );
+	is( scalar( @{$completed} ), 1, 'and completed' );
+	is( $completed->[0]{data}{user}, $hash, 'and with the digest ' . $desc . ' the value is hashed the once' );
+}
+
+# one completed on a line does not say anything of the line's own
+my ( $both, $both_bound ) = digesting_rule( $context, { 'match' => [ { 'field' => 't', 'regexp' => '^[oc]$' } ] }, $waits, $hashes );
+walked( $both, $both_bound, '{"t":"o","user":"neti","id":"7"}' );
+is( walked( $both, $both_bound, '{"t":"c","user":"neti","id":"7","ip":"192.0.2.1"}' )->[-1]{data}{user},
+	$hash, 'a line that completes one and is one itself has it hashed the once' );
 
 #
 # what it will not load beside

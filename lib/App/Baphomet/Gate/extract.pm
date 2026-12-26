@@ -84,9 +84,9 @@ sub compile {
 	$self->{on_miss} = $args->{on_miss} // 'pass';
 	$self->{entry}   = compile_tokened_regexp( $args->{regexp}, $where . ' regexp' );
 
-	# a capture is named (?<NAME>...) or (?'NAME'...), whether written so or
-	# made so by a token
-	if ( $self->{entry}{regexp} !~ /\(\?(?:<[A-Za-z_]|'[A-Za-z_])/ ) {
+	# a capture is named (?<NAME>...), (?'NAME'...), or (?P<NAME>...), whether
+	# written so or made so by a token
+	if ( $self->{entry}{regexp} !~ /\(\?(?:P?<[A-Za-z_]|'[A-Za-z_])/ ) {
 		die( $where . ' has a regexp with no named capture, which would lift nothing' );
 	}
 

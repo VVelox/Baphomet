@@ -134,8 +134,12 @@ sub ask {
 
 	# unresolved, so not a offense on this line
 	if ( defined( $self->{defer} ) ) {
-		pending_park( $self->{correlation}, $passage->{scope}, $key_value, $own->{data}, $own->{regexp},
-			$self->{defer}, $passage->{now} );
+		# a copy, as a gate below may still write to the data for a record
+		pending_park(
+			$self->{correlation}, $passage->{scope}, $key_value, { %{ $own->{data} } },
+			$own->{regexp}, $self->{defer}, $passage->{now}, undef,
+			$passage->{digested}
+		);
 	}
 	$passage->{results} = [ grep { $_ != $own } @{$results} ];
 	$passage->{refused} = 1;

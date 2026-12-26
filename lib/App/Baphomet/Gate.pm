@@ -9,7 +9,7 @@ use Ref::Util  qw( is_plain_arrayref is_plain_hashref );
 use List::Util qw( uniqstr );
 
 our @EXPORT_OK
-	= qw( gate_class compile_rule_gates bind_rule_gates line_walk_of walk_offense stand passage_fields own_fields passage_envelope settle_offenders );
+	= qw( gate_class compile_rule_gates bind_rule_gates line_walk_of walk_offense stand passage_fields own_fields keep_harvest passage_envelope settle_offenders );
 
 =head1 NAME
 
@@ -112,6 +112,13 @@ L<App::Baphomet::Rule/walk_line>. A hash of...
     - results :: Array ref of the offenses standing, the line's own first
           and then any a earlier line left waiting on this one.
 
+    - harvest :: Array ref of the data of the offenses as they stood once
+          the matcher was asked, for a rule with a C<track> gate, whatever a
+          gate below then made of them. See L</keep_harvest>.
+
+    - digested :: Hash of the vars a C<digest> gate has put a hash in, once
+          one has.
+
 =head1 THE OFFENSE
 
 What a gate of the offense phase is handed. A hash of...
@@ -119,6 +126,8 @@ What a gate of the offense phase is handed. A hash of...
     - data :: The found data, every field and capture of the offense.
 
     - regexp :: Which entry of the matcher made it, or undef.
+
+    - message :: The message of the line, for the types that match on one.
 
     - now :: The time of the line.
 
@@ -146,6 +155,9 @@ What a gate of the offense phase is handed. A hash of...
           line completed, as a capture gate's correlation does. Already
           judged by the gates of the rule that left it, it is let by the
           gates of this line rather than judged again.
+
+    - digested :: The C<digested> of the passage it was left waiting by, for
+          one that a earlier line left.
 
 =head1 THE CONTEXT
 
@@ -905,6 +917,28 @@ sub passage_fields {
 
 	return $passage->{fields};
 } ## end sub passage_fields
+
+=head2 keep_harvest
+
+Keeps the data of the offenses standing as the C<harvest> of a passage, when
+the rule has a C<track> gate. For a matcher to call once it has been asked, as
+a tracked record is of the transaction and not of the offenses, and is to have
+what the line made though a gate below refuse it. One a earlier line left
+waiting that is judged already is not of this line, so is left out.
+
+    keep_harvest($passage);
+
+=cut
+
+sub keep_harvest {
+	my ($passage) = @_;
+
+	if ( $passage->{rule}{harvests} ) {
+		$passage->{harvest} = [ map { $_->{data} } grep { !$_->{judged} } @{ $passage->{results} // [] } ];
+	}
+
+	return;
+}
 
 =head2 own_fields
 
