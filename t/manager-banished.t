@@ -119,8 +119,8 @@ is_deeply(
 my @logged;
 local *App::Baphomet::log_drek = sub { push( @logged, $_[1] ); return; };
 
-# reaps a child ending as the passed sub has it, the manager shutting down so
-# nothing is respawned, and returns what was logged
+# reaps a child ending as the passed sub has it, with it not to be restarted, and
+# returns what was logged
 sub reaped {
 	my ($ending) = @_;
 
@@ -133,13 +133,8 @@ sub reaped {
 	}
 	waitpid( $pid, 0 );
 
-	@logged                          = ();
-	$baphomet->{shutting_down}       = 1;
-	$baphomet->{pid_to_galla}{$pid}  = 'sshd';
-	my @args;
-	@args[ App::Baphomet::OBJECT(), App::Baphomet::KERNEL(), App::Baphomet::ARG1(), App::Baphomet::ARG2() ]
-		= ( $baphomet, undef, $pid, $? );
-	App::Baphomet::_poe_galla_reaped(@args);
+	@logged = ();
+	$baphomet->_galla_exited( 'sshd', $pid, $?, undef );
 	return $logged[0] =~ s/PID $pid/PID/r;
 } ## end sub reaped
 

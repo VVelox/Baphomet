@@ -32,9 +32,10 @@ The manager watches no logs itself. At start it reads the config, checks
 every kur def, and loads every rule referenced by a watcher, running the
 tests embedded in each... a broken config or rule is fatal here, before
 anything is spawned, rather than something the workers trip over one by
-one. It then spawns one `galla` process per kur via POE::Wheel::Run and
-supervises them, restarting any that die with a backoff that doubles from
-a second up to a minute, resetting once a galla holds for one.
+one. It then spawns one `galla` process per kur via
+POE::Wheel::Run::DaemonHelper, which supervises them, restarting any that
+die with a backoff that doubles from a second up to a minute, resetting
+once a galla holds for one.
 
 Each galla re-reads the config, takes its own kur from it, and follows
 each watcher of that kur... a file watcher with POE::Wheel::ExtendedFollowTail,

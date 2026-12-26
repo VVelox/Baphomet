@@ -524,6 +524,7 @@ t/state-tablets.t
 t/stop-wait.t
 t/subject-vars.t
 t/subnet-bans.t
+t/supervised.t
 t/tracked.t
 t/unit-namtar.t
 t/unit-forgive.t

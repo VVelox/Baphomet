@@ -5,10 +5,11 @@ use v5.40;
 # lc, and /i would read a high byte as a Latin-1 character, so it stays off
 no feature 'unicode_strings';
 use Ref::Util  qw( is_plain_arrayref is_plain_hashref );
-use List::Util qw( any min none );
+use List::Util qw( any none );
 use base 'Error::Helper';
-use FindBin                                          ();
-use POE                                              qw( Wheel::Run );
+use FindBin ();
+use POE;
+use POE::Wheel::Run::DaemonHelper 0.2.0              ();
 use POE::Component::Server::JSONUnix                 ();
 use POE::Component::Server::JSONUnix::Client         ();
 use POE::Component::Server::JSONUnix::BlockingClient ();
@@ -128,14 +129,13 @@ sub new {
 			fatal_flags      => {},
 			perror_not_fatal => 0,
 		},
-		config         => '/usr/local/etc/baphomet/config.toml',
-		gallas         => {},
-		galla_clients  => {},
-		wheel_to_galla => {},
-		pid_to_galla   => {},
-		shutting_down  => 0,
-		started        => undef,
-		server         => undef,
+		config        => '/usr/local/etc/baphomet/config.toml',
+		gallas        => {},
+		galla_clients => {},
+		session_id    => undef,
+		shutting_down => 0,
+		started       => undef,
+		server        => undef,
 	};
 	bless( $self, ref($blank) || $blank );
 
@@ -349,12 +349,10 @@ sub new {
 		}
 
 		$self->{gallas}{$name} = {
-			'wheel'    => undef,
+			'helper'   => undef,
 			'pid'      => undef,
 			'restarts' => 0,
-			'delay'    => 1,
 			'enabled'  => 1,
-			'spawned'  => undef,
 		};
 	} ## end foreach my $name ( sort( keys( %{ $config->{kur...}})))
 
@@ -631,9 +629,7 @@ sub start_server {
 			$self => {
 				'_start'        => '_poe_start',
 				'spawn_galla'   => '_poe_spawn_galla',
-				'galla_stdout'  => '_poe_galla_stdout',
-				'galla_stderr'  => '_poe_galla_stderr',
-				'galla_reaped'  => '_poe_galla_reaped',
+				'all_exited'    => '_poe_all_exited',
 				'stop_all'      => '_poe_stop_all',
 				'stop_escalate' => '_poe_stop_escalate',
 			},
@@ -853,7 +849,7 @@ sub _neti_command_rule {
 } ## end sub _neti_command_rule
 
 # the argv a galla is spawned with... the galla_bin new settled on, kept in the
-# foreground, so POE::Wheel::Run holds its stdio and can reap it, and pointed
+# foreground, so its DaemonHelper holds its stdio and can reap it, and pointed
 # at the same config the manager loaded.
 #
 # args:
@@ -877,11 +873,11 @@ sub _build_galla_cmd {
 #
 
 # the manager session's _start state... takes the baphomet_manager alias, so
-# the stop command can post stop_all to it, and queues a spawn_galla for
-# every kur in the config.
+# the stop command can post stop_all to it, notes the ID of the session for
+# _galla_exited, and queues a spawn_galla for every kur in the config.
 #
 # args:
-#   none beyond the POE OBJECT and KERNEL
+#   none beyond the POE OBJECT, KERNEL, and SESSION
 #
 # returns:
 #   nothing
@@ -890,9 +886,10 @@ sub _build_galla_cmd {
 #   # fired by POE once start_server creates the session
 #   POE::Session->create( object_states => [ $self => { '_start' => '_poe_start', ... } ] );
 sub _poe_start {
-	my ( $self, $kernel ) = @_[ OBJECT, KERNEL ];
+	my ( $self, $kernel, $session ) = @_[ OBJECT, KERNEL, SESSION ];
 
 	$kernel->alias_set('baphomet_manager');
+	$self->{session_id} = $session->ID;
 
 	foreach my $name ( sort( keys( %{ $self->{gallas} } ) ) ) {
 		$kernel->yield( 'spawn_galla', $name );
@@ -901,128 +898,92 @@ sub _poe_start {
 	return;
 } ## end sub _poe_start
 
-# the spawn_galla state... starts one galla under a POE::Wheel::Run, with its
-# stdout and stderr routed to the log and its exit to galla_reaped, and
-# indexes the wheel ID and PID back to the galla name. a galla that is
-# unknown, disabled, already running, or asked for while the manager is
-# shutting down is silently not spawned, which is what makes a delayed
-# respawn safe to fire whatever happened meanwhile.
+# the spawn_galla state... starts one galla under a
+# POE::Wheel::Run::DaemonHelper, which from then on restarts it whenever it
+# exits. a restart waits for 1 second, doubling per death up to 60, and starts
+# over at 1 when the galla had lived past 60 seconds. what it says is logged, and
+# its exit goes to _galla_exited. a galla that is unknown, disabled, already
+# has a DaemonHelper, or is asked for while the manager is shutting down is
+# silently not spawned.
 #
 # args:
 #   ARG0 :: the name of the galla to spawn, a key of $self->{gallas}
 #
 # returns:
-#   nothing. the galla's entry gains wheel, pid, and spawned (epoch)
+#   nothing. the galla's entry gains helper, the DaemonHelper, and pid
 #
 # example:
 #   $kernel->yield( 'spawn_galla', 'sshd' );
-#   $kernel->delay_set( 'spawn_galla', 4, 'sshd' );
 sub _poe_spawn_galla {
-	my ( $self, $kernel, $name ) = @_[ OBJECT, KERNEL, ARG0 ];
+	my ( $self, $name ) = @_[ OBJECT, ARG0 ];
 
 	my $entry = $self->{gallas}{$name};
-	if ( !defined($entry) || !$entry->{enabled} || defined( $entry->{wheel} ) || $self->{shutting_down} ) {
+	if ( !defined($entry) || !$entry->{enabled} || defined( $entry->{helper} ) || $self->{shutting_down} ) {
 		return;
 	}
 
 	my @cmd = $self->_build_galla_cmd($name);
 
-	my $wheel = POE::Wheel::Run->new(
-		'Program'     => \@cmd,
-		'StdoutEvent' => 'galla_stdout',
-		'StderrEvent' => 'galla_stderr',
+	$entry->{helper} = POE::Wheel::Run::DaemonHelper->new(
+		'program'       => \@cmd,
+		'initial_delay' => 1,
+		'max_delay'     => 60,
+		'reset_after'   => 60,
+		# the below log it as a galla of the manager instead
+		'status_syslog' => 0,
+		'start_cb'      => sub {
+			my ( undef, $pid ) = @_;
+			$entry->{pid} = $pid;
+			log_drek( 'info', 'spawned galla "' . $name . '" as PID ' . $pid . '... ' . join( ' ', @cmd ) );
+			return;
+		},
+		'stdout_cb' => sub {
+			my ( undef, $line ) = @_;
+			log_drek( 'info', 'galla "' . $name . '" stdout... ' . $line );
+			return;
+		},
+		# at err, as stderr from a galla is a death cry or a warn
+		'stderr_cb' => sub {
+			my ( undef, $line ) = @_;
+			log_drek( 'err', 'galla "' . $name . '" stderr... ' . $line );
+			return;
+		},
+		'exit_cb' => sub {
+			my ( undef, $pid, $exit, $delay ) = @_;
+			$self->_galla_exited( $name, $pid, $exit, $delay );
+			return;
+		},
 	);
-
-	$kernel->sig_child( $wheel->PID, 'galla_reaped' );
-
-	$entry->{wheel}   = $wheel;
-	$entry->{pid}     = $wheel->PID;
-	$entry->{spawned} = time;
-
-	$self->{wheel_to_galla}{ $wheel->ID } = $name;
-	$self->{pid_to_galla}{ $wheel->PID }  = $name;
-
-	log_drek( 'info', 'spawned galla "' . $name . '" as PID ' . $wheel->PID . '... ' . join( ' ', @cmd ) );
+	$entry->{helper}->create_session;
 
 	return;
 } ## end sub _poe_spawn_galla
 
-# the galla_stdout state... logs one line a galla wrote to stdout at info,
-# named by the galla it came from, or 'unknown' for a wheel already
-# forgotten.
+# notes and logs that a galla has exited, and that it will be restarted if it
+# will be. while shutting down, the last one to exit has all_exited called so
+# the manager exits at once.
 #
 # args:
-#   ARG0 :: the line, with out its newline
-#   ARG1 :: the POE::Wheel::Run ID it came from
+#   $name  :: the name of the galla, a key of $self->{gallas}
+#   $pid   :: the PID it had
+#   $exit  :: its wait status, as $?
+#   $delay :: in how many seconds it will be restarted, or undef if it will not
+#             be, as when the manager is shutting down
 #
 # returns:
-#   nothing
+#   nothing. the galla's entry has its pid cleared and, if it is to be
+#   restarted, its restarts counted up
 #
 # example:
-#   # fired by the wheel... logs 'galla "sshd" stdout... <line>'
-sub _poe_galla_stdout {
-	my ( $self, $line, $wheel_id ) = @_[ OBJECT, ARG0, ARG1 ];
-
-	my $name = $self->{wheel_to_galla}{$wheel_id};
-	$name = 'unknown' if !defined($name);
-	log_drek( 'info', 'galla "' . $name . '" stdout... ' . $line );
-
-	return;
-}
-
-# the galla_stderr state... the stderr twin of _poe_galla_stdout, logging
-# the line at err instead, as stderr from a galla is a death cry or a warn.
-#
-# args:
-#   ARG0 :: the line, with out its newline
-#   ARG1 :: the POE::Wheel::Run ID it came from
-#
-# returns:
-#   nothing
-#
-# example:
-#   # fired by the wheel... logs 'galla "sshd" stderr... <line>'
-sub _poe_galla_stderr {
-	my ( $self, $line, $wheel_id ) = @_[ OBJECT, ARG0, ARG1 ];
-
-	my $name = $self->{wheel_to_galla}{$wheel_id};
-	$name = 'unknown' if !defined($name);
-	log_drek( 'err', 'galla "' . $name . '" stderr... ' . $line );
-
-	return;
-}
-
-# the galla_reaped state, the sig_child handler for a galla... clears the
-# dead galla's wheel and PID and, unless the manager is shutting down or the
-# galla is disabled, schedules a respawn with backoff. the delay starts at 1
-# second, doubles per death up to 60, and resets to 1 when the galla had
-# lived past 60 seconds. while shutting down, the last reaping also drops
-# the stop_escalate alarm so the manager exits at once.
-#
-# args:
-#   ARG1 :: the PID reaped
-#   ARG2 :: its wait status, as $?
-#
-# returns:
-#   nothing. a PID not belonging to a known galla is ignored
-#
-# example:
-#   # registered per spawn in _poe_spawn_galla
-#   $kernel->sig_child( $wheel->PID, 'galla_reaped' );
-sub _poe_galla_reaped {
-	my ( $self, $kernel, $pid, $exit ) = @_[ OBJECT, KERNEL, ARG1, ARG2 ];
-
-	my $name = delete( $self->{pid_to_galla}{$pid} );
-	if ( !defined($name) ) {
-		return;
-	}
+#   $self->_galla_exited( 'sshd', 4242, 256, 1 );
+#   # logs...
+#   #   galla "sshd" PID 4242 exited with 1
+#   #   galla "sshd" died, restarting in 1 seconds
+sub _galla_exited {
+	my ( $self, $name, $pid, $exit, $delay ) = @_;
 
 	my $entry = $self->{gallas}{$name};
-	if ( defined($entry) && defined( $entry->{wheel} ) ) {
-		delete( $self->{wheel_to_galla}{ $entry->{wheel}->ID } );
-		$entry->{wheel} = undef;
-		$entry->{pid}   = undef;
-	}
+	$entry->{pid} = undef;
 
 	# the low bits are the signal when one killed it, and the exit code above
 	# them is then 0, which would have a crash read as a clean exit
@@ -1034,41 +995,41 @@ sub _poe_galla_reaped {
 			. $pid
 			. ( $signal ? ' was killed by signal ' . $signal : ' exited with ' . ( $exit >> 8 ) ) );
 
-	if ( $self->{shutting_down} ) {
-		# the last child reaped leaves the stop_escalate alarm as the one
-		# thing keeping this session, and so the manager, alive... drop it
-		# so stop finishes the moment the reaping does rather than holding
-		# the PID file a whole grace period more
-		if ( none { defined( $self->{gallas}{$_}{pid} ) } keys( %{ $self->{gallas} } ) ) {
-			$kernel->alarm_remove_all;
-		}
-		return;
-	} ## end if ( $self->{shutting_down} )
-	if ( !defined($entry) || !$entry->{enabled} ) {
-		return;
+	if ( $self->{shutting_down} && none { defined( $self->{gallas}{$_}{pid} ) } keys( %{ $self->{gallas} } ) ) {
+		# this is in the session of the DaemonHelper, and alarms can only be
+		# dropped from the session they are of
+		$poe_kernel->call( $self->{session_id}, 'all_exited' );
 	}
 
-	# it ran long enough to be considered to have started fine, so reset the backoff
-	if ( defined( $entry->{spawned} ) && ( time - $entry->{spawned} ) > 60 ) {
-		$entry->{delay} = 1;
+	if ( defined($delay) ) {
+		$entry->{restarts}++;
+		log_drek( 'err', 'galla "' . $name . '" died, restarting in ' . $delay . ' seconds' );
 	}
-
-	my $delay = $entry->{delay};
-	$entry->{delay} = min( $delay * 2, 60 );
-	$entry->{restarts}++;
-
-	log_drek( 'err', 'galla "' . $name . '" died, restarting in ' . $delay . ' seconds' );
-
-	# spawn_galla re-checks enabled, a live wheel, and shutting_down when it
-	# fires, so a galla disabled or a manager stopping in the meantime is
-	# simply not respawned
-	$kernel->delay_set( 'spawn_galla', $delay, $name );
 
 	return;
-} ## end sub _poe_galla_reaped
+} ## end sub _galla_exited
+
+# the all_exited state... every galla has exited with the manager shutting down,
+# which leaves the stop_escalate alarm as the one thing keeping this session,
+# and so the manager, alive. it is dropped so stop finishes the moment they have
+# rather than holding the PID file a whole grace period more
+#
+# args:
+#   none beyond the POE KERNEL
+#
+# returns:
+#   nothing
+#
+# example:
+#   $poe_kernel->call( $self->{session_id}, 'all_exited' );
+sub _poe_all_exited {
+	$_[KERNEL]->alarm_remove_all;
+
+	return;
+}
 
 # the stop_all state, posted by the stop command... marks the manager as
-# shutting down so nothing respawns, shuts the async galla clients, asks
+# shutting down, calls off every restart, shuts the async galla clients, asks
 # every running galla to stop over its socket, TERMing any that can not be
 # asked, then drops the manager's alarms and alias so the session can end.
 # when a galla still runs after that, stop_escalate is set a timeout out.
@@ -1085,6 +1046,12 @@ sub _poe_stop_all {
 	my ( $self, $kernel ) = @_[ OBJECT, KERNEL ];
 
 	$self->{shutting_down} = 1;
+
+	foreach my $entry ( values( %{ $self->{gallas} } ) ) {
+		if ( defined( $entry->{helper} ) ) {
+			$entry->{helper}->restart_ctl( 'restart_ctl' => 0 );
+		}
+	}
 
 	# the async galla clients hold aliases that would keep the kernel
 	# alive... drop them first, answering any in-flight fan-out per galla
@@ -1104,16 +1071,14 @@ sub _poe_stop_all {
 			next;
 		}
 		log_drek( 'err', 'stopping galla "' . $name . '" via it\'s socket failed, sending TERM... ' . $error );
-		if ( defined( $self->{gallas}{$name}{wheel} ) ) {
-			$self->{gallas}{$name}{wheel}->kill('TERM');
-		}
-	} ## end foreach my $name (@running)
+		$self->{gallas}{$name}{helper}->kill( 'signal' => 'TERM' );
+	}
 
 	$kernel->alarm_remove_all;
 	$kernel->alias_remove('baphomet_manager');
 
 	# a galla that acknowledged the stop but never exits would leave the
-	# manager waiting on its sig_child forever... after a grace period any
+	# manager waiting on it forever... after a grace period any
 	# still-running galla is TERMed, and a grace later KILLed. set after the
 	# alarm sweep so it survives, and only when something still runs, so a
 	# clean stop is not held a whole grace period by a pending alarm
@@ -1144,11 +1109,11 @@ sub _poe_stop_escalate {
 	my $still_running;
 	foreach my $name ( sort( keys( %{ $self->{gallas} } ) ) ) {
 		my $entry = $self->{gallas}{$name};
-		if ( !defined( $entry->{pid} ) || !defined( $entry->{wheel} ) ) {
+		if ( !defined( $entry->{pid} ) ) {
 			next;
 		}
 		log_drek( 'err', 'galla "' . $name . '" is still running past the stop grace period, sending ' . $signal );
-		$entry->{wheel}->kill($signal);
+		$entry->{helper}->kill( 'signal' => $signal );
 		$still_running = 1;
 	}
 

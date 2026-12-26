@@ -89,26 +89,18 @@ ok( defined($baphomet), 'manager built' );
 		push( @{ $self->{calls} }, [ 'delay', @args ] );
 		return;
 	}
-
-	sub delay_set {
-		my ( $self, @args ) = @_;
-		push( @{ $self->{calls} }, [ 'delay_set', @args ] );
-		return;
-	}
 }
 
-# a wheel that only remembers being signaled
+# a DaemonHelper that only remembers being signaled
 {
 
-	package Mock::Wheel;
+	package Mock::Helper;
 
 	sub new { return bless( { 'signals' => [] }, $_[0] ); }
 
-	sub kill { push( @{ $_[0]{signals} }, $_[1] ); return; }
+	sub kill { my ( $self, %opts ) = @_; push( @{ $self->{signals} }, $opts{signal} ); return; }
 
 	sub signals { return $_[0]{signals}; }
-
-	sub ID { return 42; }
 }
 
 my $kernel = Mock::Kernel->new;
@@ -129,21 +121,31 @@ sub poe_args {
 # earlier one leaves the escalate armed
 #
 
-$baphomet->{shutting_down} = 1;
-$baphomet->{pid_to_galla}  = { 111 => 'one', 222 => 'two' };
-$baphomet->{gallas}{one}{pid}   = 111;
-$baphomet->{gallas}{one}{wheel} = Mock::Wheel->new;
-$baphomet->{gallas}{two}{pid}   = 222;
-$baphomet->{gallas}{two}{wheel} = Mock::Wheel->new;
+$baphomet->{shutting_down}    = 1;
+$baphomet->{session_id}       = 7;
+$baphomet->{gallas}{one}{pid} = 111;
+$baphomet->{gallas}{two}{pid} = 222;
 
-App::Baphomet::_poe_galla_reaped( poe_args( arg1 => 111, arg2 => 0 ) );
-is_deeply( $kernel->calls, [], 'a reap with a sibling still running leaves the escalate alarm be' );
+{
+	# what _galla_exited calls the manager session by
+	no warnings 'redefine';
+	local *POE::Kernel::call = sub {
+		my ( undef, $session_id, $state ) = @_;
+		is( $session_id, 7,            'it is the manager session that is called' );
+		is( $state,      'all_exited', 'to drop the alarms' );
+		App::Baphomet::_poe_all_exited( poe_args() );
+		return;
+	};
 
-App::Baphomet::_poe_galla_reaped( poe_args( arg1 => 222, arg2 => 0 ) );
-is_deeply( $kernel->calls, [ ['alarm_remove_all'] ], 'the last reap drops the pending alarms' );
+	$baphomet->_galla_exited( 'one', 111, 0, undef );
+	is_deeply( $kernel->calls, [], 'a reap with a sibling still running leaves the escalate alarm be' );
+
+	$baphomet->_galla_exited( 'two', 222, 0, undef );
+	is_deeply( $kernel->calls, [ ['alarm_remove_all'] ], 'the last reap drops the pending alarms' );
+}
 
 # and never a restart while shutting down
-ok( !grep( { $_->[0] eq 'delay_set' } @{ $kernel->calls } ), 'no restart was scheduled during shutdown' );
+is( $baphomet->{gallas}{$_}{restarts}, 0, 'no restart of ' . $_ . ' was counted during shutdown' ) foreach ( 'one', 'two' );
 
 #
 # the escalation ladder... TERM re-arms for KILL, KILL ends it, and with
@@ -151,12 +153,12 @@ ok( !grep( { $_->[0] eq 'delay_set' } @{ $kernel->calls } ), 'no restart was sch
 #
 
 $kernel->reset_calls;
-my $wheel = Mock::Wheel->new;
-$baphomet->{gallas}{one}{pid}   = 111;
-$baphomet->{gallas}{one}{wheel} = $wheel;
+my $helper = Mock::Helper->new;
+$baphomet->{gallas}{one}{pid}    = 111;
+$baphomet->{gallas}{one}{helper} = $helper;
 
 App::Baphomet::_poe_stop_escalate( poe_args( arg0 => 'TERM' ) );
-is_deeply( $wheel->signals, ['TERM'], 'the first grace period ends in TERM' );
+is_deeply( $helper->signals, ['TERM'], 'the first grace period ends in TERM' );
 is_deeply(
 	$kernel->calls,
 	[ [ 'delay', 'stop_escalate', $baphomet->{timeout}, 'KILL' ] ],
@@ -165,12 +167,11 @@ is_deeply(
 
 $kernel->reset_calls;
 App::Baphomet::_poe_stop_escalate( poe_args( arg0 => 'KILL' ) );
-is_deeply( $wheel->signals, [ 'TERM', 'KILL' ], 'the second ends in KILL' );
+is_deeply( $helper->signals, [ 'TERM', 'KILL' ], 'the second ends in KILL' );
 is_deeply( $kernel->calls, [], 'and nothing re-arms past the unrefusable' );
 
 $kernel->reset_calls;
-$baphomet->{gallas}{one}{pid}   = undef;
-$baphomet->{gallas}{one}{wheel} = undef;
+$baphomet->{gallas}{one}{pid} = undef;
 App::Baphomet::_poe_stop_escalate( poe_args( arg0 => 'TERM' ) );
 is_deeply( $kernel->calls, [], 'nothing running... nothing signaled, nothing re-armed' );
 

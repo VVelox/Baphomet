@@ -6,7 +6,8 @@ use v5.40;
 no feature 'unicode_strings';
 use Ref::Util qw( is_plain_arrayref is_plain_hashref );
 use base 'Error::Helper';
-use POE                                      qw( Wheel::ExtendedFollowTail Wheel::Run );
+use POE                                      qw( Wheel::ExtendedFollowTail );
+use POE::Wheel::Run::DaemonHelper 0.2.0      ();
 use POE::Component::Server::JSONUnix         ();
 use POE::Component::Server::JSONUnix::Client ();
 use File::Spec                               ();
@@ -264,8 +265,6 @@ sub new {
 	$self->{join_buffers}       = {};
 	$self->{line_seqs}          = {};
 	$self->{journal_cursors}    = {};
-	$self->{wheelid_to_journal} = {};
-	$self->{pid_to_journal}     = {};
 
 	if ( !defined( $self->{name} ) || !defined( $config->{kur}{ $self->{name} } ) ) {
 		$self->{perror} = 1;
@@ -699,9 +698,7 @@ sub new {
 			# in _ban_ip
 			'usedns_subjects' => sub { return $self->_usedns_subjects( $watcher_name, $_[0] ); },
 			'tail'            => undef,
-			'journal_wheel'   => undef,
-			'journal_delay'   => 1,
-			'journal_spawned' => undef,
+			'journal_helper'  => undef,
 		};
 	} ## end foreach my $watcher_name ( sort( keys( %{$watchers...})))
 
@@ -2141,7 +2138,7 @@ The result is watchers, keyed by watcher name...
 
     - journal :: The journalctl matches, for a journal watcher.
 
-    - journal_running :: Whether the journal wheel is up, 0 or 1, for the
+    - journal_running :: Whether the journalctl is up, 0 or 1, for the
           same.
 
 =head3 stop
@@ -2224,8 +2221,6 @@ sub start_server {
 				'tail_unfollow'   => '_poe_tail_unfollow',
 				'journal_stdout'  => '_poe_journal_stdout',
 				'journal_stderr'  => '_poe_journal_stderr',
-				'journal_reaped'  => '_poe_journal_reaped',
-				'restart_journal' => '_poe_restart_journal',
 				'sweep'           => '_poe_sweep',
 				'join_flush'      => '_poe_join_flush',
 				'stop_tails'      => '_poe_stop_tails',
@@ -2353,7 +2348,7 @@ sub _start_tail {
 #   $watcher_name :: the name of a journal watcher
 #
 # returns:
-#   the command as a list, ready for POE::Wheel::Run's Program
+#   the command as a list, ready to be the program of a DaemonHelper
 #
 # example:
 #   my @cmd = $self->_journal_cmd('sshd');
@@ -2378,17 +2373,19 @@ sub _journal_cmd {
 	return @cmd;
 } ## end sub _journal_cmd
 
-# starts a journalctl for a journal watcher... must be called from within
-# the tailing session, as the wheel belongs to it. a no-op when the watcher
-# already has a running wheel or the galla is stopping. the child is
-# registered for journal_reaped, and its wheel ID and PID mapped back to the
-# watcher, and its spawn time noted for the restart backoff
+# starts a journalctl for a journal watcher under a
+# POE::Wheel::Run::DaemonHelper, which from then on restarts it whenever it
+# exits. a restart waits for 1 second, doubling each time up to 60, and starts
+# over at 1 when it had run over a minute. each restart carries on from the
+# cursor of the last line. must be called from within the tailing session, as
+# what it says is handled by the states of that. a no-op when the watcher
+# already has one or the galla is stopping
 #
 # args:
 #   $watcher_name :: the name of a journal watcher
 #
 # returns:
-#   nothing
+#   nothing. the DaemonHelper is put in journal_helper of the watcher
 #
 # example:
 #   $self->_start_journal('sshd');
@@ -2398,26 +2395,58 @@ sub _start_journal {
 	my $ident   = 'galla-' . $self->{name};
 	my $watcher = $self->{watchers}{$watcher_name};
 
-	if ( defined( $watcher->{journal_wheel} ) || $self->{stopping} ) {
+	if ( defined( $watcher->{journal_helper} ) || $self->{stopping} ) {
 		return;
 	}
 
-	my @cmd = $self->_journal_cmd($watcher_name);
+	# the callbacks are called from the session of the DaemonHelper, so lines
+	# are sent on to this one to be handled the same as those of a file
+	my $session_id = $poe_kernel->get_active_session->ID;
 
-	my $wheel = POE::Wheel::Run->new(
-		'Program'     => \@cmd,
-		'StdoutEvent' => 'journal_stdout',
-		'StderrEvent' => 'journal_stderr',
+	$watcher->{journal_helper} = POE::Wheel::Run::DaemonHelper->new(
+		'program'       => [ $self->_journal_cmd($watcher_name) ],
+		'initial_delay' => 1,
+		'max_delay'     => 60,
+		'reset_after'   => 60,
+		# the below log it as of the galla instead
+		'status_syslog' => 0,
+		'start_cb'      => sub {
+			my ($helper) = @_;
+			log_drek(
+				'info',
+				'following the journal for the watcher "'
+					. $watcher_name . '"... '
+					. join( ' ', @{ $helper->program } ),
+				undef, $ident
+			);
+			return;
+		},
+		'stdout_cb' => sub {
+			my ( undef, $line ) = @_;
+			$poe_kernel->call( $session_id, 'journal_stdout', $line, $watcher_name );
+			return;
+		},
+		'stderr_cb' => sub {
+			my ( undef, $line ) = @_;
+			$poe_kernel->call( $session_id, 'journal_stderr', $line, $watcher_name );
+			return;
+		},
+		'exit_cb' => sub {
+			my ( $helper, undef, undef, $delay ) = @_;
+			# undef once stop_tails has called off restarts
+			if ( !defined($delay) ) {
+				return;
+			}
+			log_drek( 'err',
+				'journalctl for the watcher "' . $watcher_name . '" exited, restarting in ' . $delay . ' seconds',
+				undef, $ident );
+			# built again as the cursor to carry on from is part of it, and with
+			# the old one what has been read since would be handled twice
+			$helper->program( 'program' => [ $self->_journal_cmd($watcher_name) ] );
+			return;
+		},
 	);
-	$poe_kernel->sig_child( $wheel->PID, 'journal_reaped' );
-
-	$watcher->{journal_wheel}                 = $wheel;
-	$watcher->{journal_spawned}               = time;
-	$self->{wheelid_to_journal}{ $wheel->ID } = $watcher_name;
-	$self->{pid_to_journal}{ $wheel->PID }    = $watcher_name;
-
-	log_drek( 'info', 'following the journal for the watcher "' . $watcher_name . '"... ' . join( ' ', @cmd ),
-		undef, $ident );
+	$watcher->{journal_helper}->create_session;
 
 	return;
 } ## end sub _start_journal
@@ -2425,23 +2454,23 @@ sub _start_journal {
 # the journal_stdout state... one JSON line from a watcher's journalctl.
 # the __CURSOR is pulled out for a clean resume, then the line goes to
 # _handle_line with a source of journal plus its matches, as there is no
-# file to name. a line from a wheel no longer mapped is dropped
+# file to name. a line that comes once stop_tails has let go of the journalctl
+# is dropped
 #
 # args:
 #   ARG0 :: the line journalctl wrote
-#   ARG1 :: the ID of the POE::Wheel::Run it came from
+#   ARG1 :: the name of the journal watcher it is for
 #
 # returns:
 #   nothing
 #
 # example:
-#   # POE::Wheel::Run fires it as its StdoutEvent
-#   'StdoutEvent' => 'journal_stdout',
+#   # from the stdout_cb _start_journal sets
+#   $poe_kernel->call( $session_id, 'journal_stdout', $line, $watcher_name );
 sub _poe_journal_stdout {
-	my ( $self, $line, $wheel_id ) = @_[ OBJECT, ARG0, ARG1 ];
+	my ( $self, $line, $watcher_name ) = @_[ OBJECT, ARG0, ARG1 ];
 
-	my $watcher_name = $self->{wheelid_to_journal}{$wheel_id};
-	if ( !defined($watcher_name) ) {
+	if ( !defined( $self->{watchers}{$watcher_name}{journal_helper} ) ) {
 		return;
 	}
 
@@ -2465,96 +2494,31 @@ sub _poe_journal_stdout {
 } ## end sub _poe_journal_stdout
 
 # the journal_stderr state... logs whatever a watcher's journalctl said on
-# stderr as a err, the watcher named unknown when the wheel is not mapped
+# stderr as a err. a line that comes once stop_tails has let go of the
+# journalctl is dropped
 #
 # args:
 #   ARG0 :: the stderr line
-#   ARG1 :: the ID of the POE::Wheel::Run it came from
+#   ARG1 :: the name of the journal watcher it is for
 #
 # returns:
 #   nothing
 #
 # example:
-#   # POE::Wheel::Run fires it as its StderrEvent
-#   'StderrEvent' => 'journal_stderr',
+#   # from the stderr_cb _start_journal sets
+#   $poe_kernel->call( $session_id, 'journal_stderr', $line, $watcher_name );
 sub _poe_journal_stderr {
-	my ( $self, $line, $wheel_id ) = @_[ OBJECT, ARG0, ARG1 ];
+	my ( $self, $line, $watcher_name ) = @_[ OBJECT, ARG0, ARG1 ];
 
-	my $watcher_name = $self->{wheelid_to_journal}{$wheel_id};
-	$watcher_name = 'unknown' if !defined($watcher_name);
+	if ( !defined( $self->{watchers}{$watcher_name}{journal_helper} ) ) {
+		return;
+	}
 	chomp($line);
 	log_drek( 'err', 'journalctl for the watcher "' . $watcher_name . '" said... ' . $line,
 		undef, 'galla-' . $self->{name} );
 
 	return;
 } ## end sub _poe_journal_stderr
-
-# the journal_reaped state... a watcher's journalctl exited. its wheel is
-# forgotten and, unless stopping, restart_journal is scheduled after a
-# backoff that doubles each time up to 60 seconds, reset to 1 when the
-# child had run over a minute
-#
-# args:
-#   KERNEL :: the POE kernel
-#   ARG1   :: the PID of the child that exited
-#
-# returns:
-#   nothing
-#
-# example:
-#   # sig_child fires it when the journalctl is reaped
-#   $poe_kernel->sig_child( $wheel->PID, 'journal_reaped' );
-sub _poe_journal_reaped {
-	my ( $self, $kernel, $pid ) = @_[ OBJECT, KERNEL, ARG1 ];
-
-	my $watcher_name = delete( $self->{pid_to_journal}{$pid} );
-	if ( !defined($watcher_name) ) {
-		return;
-	}
-
-	my $watcher = $self->{watchers}{$watcher_name};
-	if ( defined( $watcher->{journal_wheel} ) ) {
-		delete( $self->{wheelid_to_journal}{ $watcher->{journal_wheel}->ID } );
-		$watcher->{journal_wheel} = undef;
-	}
-
-	if ( $self->{stopping} ) {
-		return;
-	}
-
-	# ran a while so it was working... reset the backoff
-	if ( defined( $watcher->{journal_spawned} ) && ( time - $watcher->{journal_spawned} ) > 60 ) {
-		$watcher->{journal_delay} = 1;
-	}
-	my $delay = $watcher->{journal_delay};
-	$watcher->{journal_delay} = min( $delay * 2, 60 );
-
-	log_drek( 'err', 'journalctl for the watcher "' . $watcher_name . '" exited, restarting in ' . $delay . ' seconds',
-		undef, 'galla-' . $self->{name} );
-
-	$kernel->delay_set( 'restart_journal', $delay, $watcher_name );
-
-	return;
-} ## end sub _poe_journal_reaped
-
-# the restart_journal state... the backoff of _poe_journal_reaped elapsed,
-# so start the watcher's journalctl again
-#
-# args:
-#   ARG0 :: the name of the journal watcher
-#
-# returns:
-#   nothing
-#
-# example:
-#   $kernel->delay_set( 'restart_journal', $delay, $watcher_name );
-sub _poe_restart_journal {
-	my ( $self, $watcher_name ) = @_[ OBJECT, ARG0 ];
-
-	$self->_start_journal($watcher_name);
-
-	return;
-}
 
 # the got_line state... a line from a followed file, handed to
 # _handle_line with the file as its source. a line from a wheel no longer
@@ -2759,7 +2723,7 @@ sub _poe_join_flush {
 
 # tears the tail wheels down so the session can end and the kernel can exit.
 # the stop_tails state... flushes every join buffer, drops the tail wheels,
-# TERMs each journalctl, empties the wheel maps, shuts the DNS client, then
+# TERMs each journalctl with it not to be restarted, empties the tail map, shuts the DNS client, then
 # clears the alarms and the session alias
 #
 # args:
@@ -2779,14 +2743,13 @@ sub _poe_stop_tails {
 
 	foreach my $watcher ( values( %{ $self->{watchers} } ) ) {
 		$watcher->{tail} = undef;
-		if ( defined( $watcher->{journal_wheel} ) ) {
-			$watcher->{journal_wheel}->kill('TERM');
-			$watcher->{journal_wheel} = undef;
+		if ( defined( $watcher->{journal_helper} ) ) {
+			$watcher->{journal_helper}->restart_ctl( 'restart_ctl' => 0 );
+			$watcher->{journal_helper}->kill( 'signal' => 'TERM' );
+			$watcher->{journal_helper} = undef;
 		}
 	}
-	$self->{tail_to_watcher}    = {};
-	$self->{wheelid_to_journal} = {};
-	$self->{pid_to_journal}     = {};
+	$self->{tail_to_watcher} = {};
 
 	# the DNS client holds this session alive while a query is in flight...
 	# shutting it down lets go, the pending answers discarded
@@ -7100,7 +7063,7 @@ sub _watcher_following {
 	if ( $watcher->{is_journal} ) {
 		return (
 			'journal'         => $watcher->{journal_matches},
-			'journal_running' => defined( $watcher->{journal_wheel} ) ? 1 : 0,
+			'journal_running' => defined( $watcher->{journal_helper} ) && defined( $watcher->{journal_helper}->pid ) ? 1 : 0,
 		);
 	}
 	return (
@@ -7419,7 +7382,7 @@ sub _cmd_watching {
 	# for file watchers the log specs are the literal paths and globs it hunts
 	# by, while following is the concrete files a spec has resolved to and has
 	# a tail on right now. for journal watchers the journalctl matches
-	# stand in for the specs, with journal_running saying whether the wheel is up
+	# stand in for the specs, with journal_running saying whether it is up
 	my $watchers = {};
 	foreach my ( $watcher_name, $watcher ) ( %{ $self->{watchers} } ) {
 		$watchers->{$watcher_name} = { $self->_watcher_following( $watcher, 'globs' ) };

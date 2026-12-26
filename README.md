@@ -96,7 +96,7 @@ pkg install p5-App-Cmd p5-Error-Helper p5-File-ShareDir p5-File-ShareDir-Install
     p5-Ref-Util p5-Regexp-IPv6 p5-Text-CSV_XS p5-YAML-LibYAML p5-App-cpanminus
 cpanm TOML::Tiny Log::Munger Log::Parser Log::Gate \
     POE::Component::Server::JSONUnix POE::Wheel::ExtendedFollowTail \
-    Ereshkigal App::Baphomet
+    POE::Wheel::Run::DaemonHelper Ereshkigal App::Baphomet
 ```
 
 Startup script for running at boot [rc/freebsd/baphomet](rc/freebsd/baphomet).
@@ -110,7 +110,7 @@ apt-get install libapp-cmd-perl libfile-sharedir-perl libfile-sharedir-install-p
     libtoml-tiny-perl libyaml-libyaml-perl cpanminus
 cpanm Error::Helper Log::Munger Log::Parser Log::Gate \
     POE::Component::Server::JSONUnix POE::Wheel::ExtendedFollowTail \
-    Ereshkigal App::Baphomet
+    POE::Wheel::Run::DaemonHelper Ereshkigal App::Baphomet
 ```
 
 Startup script for running at boot
