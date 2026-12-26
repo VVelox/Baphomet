@@ -3805,8 +3805,8 @@ sub _open_rdns {
 
 # folds a reply packet into the tri-valued outcome the blocking closures
 # return... an arrayref of extracted values for NOERROR/NXDOMAIN (possibly
-# empty, authoritative absence being an answer), undef for a failure. a
-# plain function, not a method
+# empty, authoritative absence being an answer), undef for a failure. a PTR
+# record that names nothing is left out. a plain function, not a method
 #
 # args:
 #   $packet :: the Net::DNS::Packet answered, or undef for a send that failed
@@ -3833,11 +3833,14 @@ sub _dns_fold {
 	my @found;
 	foreach my $rr ( $packet->answer ) {
 		if ( $qtype eq 'PTR' && $rr->type eq 'PTR' ) {
-			push( @found, $rr->ptrdname );
+			my $ptr_name = $rr->ptrdname;
+			if ( defined($ptr_name) ) {
+				push( @found, $ptr_name );
+			}
 		} elsif ( $rr->type eq $qtype ) {
 			push( @found, $rr->address );
 		}
-	}
+	} ## end foreach my $rr ( $packet->answer )
 
 	return \@found;
 } ## end sub _dns_fold
@@ -3915,20 +3918,44 @@ sub _dns_query_bg {
 # configured timeout rides each request. the client is spawned on first use,
 # so a test can inject one aimed at its own nameserver, and is given a empty
 # hosts file so A and AAAA answers come from DNS alone, as they do for the
-# blocking closures, never from /etc/hosts. the dns_start state
+# blocking closures, never from /etc/hosts. a name that can not be asked
+# about, one with a empty label or a label over 63 bytes, is answered as a
+# failure and never reaches the client. the dns_start state
 #
 # args:
 #   ARG0 :: the query hash _dns_query_bg posted... kind, qname, qtype, and
 #           done, riding through as the request's context
 #
 # returns:
-#   nothing
+#   nothing. $done is called with undef before it returns for a name that can
+#   not be asked about
 #
 # example:
 #   $poe_kernel->post( 'galla-tails-' . $self->{name}, 'dns_start',
 #       { 'kind' => 'rdns', 'qname' => '192.0.2.7', 'qtype' => 'PTR', 'done' => $done } );
 sub _poe_dns_start {
 	my ( $self, $query ) = @_[ OBJECT, ARG0 ];
+
+	# a name out of the log is UTF-8 bytes, and Net::DNS wants characters to
+	# make the xn-- form of one that is not ASCII
+	my $qname = $query->{qname};
+	utf8::decode($qname);
+
+	# the client dies on any false name, and 0 is one a PTR record can hold...
+	# with the root dot on it is the same name and true
+	if ( $qname eq '0' ) {
+		$qname = '0.';
+	}
+
+	# the names are hostile input, and Net::DNS dies on one it can not encode.
+	# in the client that die ends the galla, as POE carries it out of the
+	# client's session past any eval put around the resolve below, so the name
+	# is encoded here first
+	my $can_ask = $qname ne '' && eval { Net::DNS::Packet->new( $qname, $query->{qtype} )->data; 1; };
+	if ( !$can_ask ) {
+		$query->{done}->(undef);
+		return;
+	}
 
 	my $timeout = $query->{kind} eq 'rdns' ? $self->{rdns_timeout} : $self->{usedns_timeout};
 
@@ -3938,7 +3965,7 @@ sub _poe_dns_start {
 	);
 	$self->{dns_client}->resolve(
 		'event'   => 'dns_answered',
-		'host'    => $query->{qname},
+		'host'    => $qname,
 		'type'    => $query->{qtype},
 		'context' => $query,
 		'timeout' => $timeout,
