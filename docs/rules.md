@@ -4,13 +4,13 @@ Rules are YAML files. A rule name is its relative path with out the `.yaml`,
 so the rule `syslog/sshd` is the file `syslog/sshd.yaml`. The first path
 component is the rule **type**, which decides how a line becomes an offense:
 
-| type | works on |
-| --- | --- |
-| `syslog` | syslog lines, `daemon[pid]: message` shaped |
-| `raw` | whole lines of any shape, the escape hatch |
-| `http` | HTTP access logs (common/combined) |
-| `http_error` | apache and nginx error logs |
-| `json` | JSON application logs |
+| type         | works on                                    |
+|--------------|---------------------------------------------|
+| `syslog`     | syslog lines, `daemon[pid]: message` shaped |
+| `raw`        | whole lines of any shape, the escape hatch  |
+| `http`       | HTTP access logs (common/combined)          |
+| `http_error` | apache and nginx error logs                 |
+| `json`       | JSON application logs                       |
 
 Most of a rule is the same whatever its type... it names an offender, says
 how it is counted, carries triage metadata, and can be refined by shared
@@ -92,23 +92,23 @@ in observe mode in one stanza and a single member excepted by name.
 A group's members are all of one type, so it drops into a single-parser
 watcher whole. What ships:
 
-| group | for | holds |
-| --- | --- | --- |
-| `json/suricata-all` | a Suricata `eve.json` | every classtype rule |
-| `json/suricata-bad` | " | every classtype rule except `icmp-event`, `inappropriate-content`, `protocol-command-decode`, and `policy-violation` |
-| `json/suricata-attack` | " | the high-confidence hostile set... malware plus active intrusion attempts and successes |
-| `json/suricata-malware` | " | the critical classtypes... a host compromised (C2, trojan, targeted activity, credential theft, coin mining) or on its way there (exploit kit, shellcode, social engineering) |
-| `json/suricata-recon` | " | scanning and probing... noisier, suits `eve_only` observe mode |
-| `syslog/mail` | a maillog | postfix, sendmail, dovecot, courier, cyrus, perdition, sieve, qmail, and the rest of the MTA/IMAP/POP auth rules |
-| `syslog/messages` | the broad catch-all syslog | the twenty-four daemons with no log file of their own |
-| `syslog/ftp` | an FTP log | proftpd, pure-ftpd, vsftpd, wuftpd, gssftpd |
-| `syslog/voip` | a VoIP log | asterisk, freeswitch, murmur |
-| `syslog/ssh` | an auth log | the base `sshd` and `dropbear` |
-| `syslog/foreign-auth` | any log carrying a login service | the fourteen `*-foreign-auth` rules |
-| `syslog/linux-audit` | a forwarded auditd stream (audisp-syslog) | the auditd ban rules and a detection-only compromise sweep |
-| `http_error/apache` | an Apache error log | the `apache-*` error-log rules |
-| `http_error/nginx` | an Nginx error log | the `nginx-*` error-log rules |
-| `http/scanners` | an HTTP access log | bad bots, panel sweeps, the fake-Googlebot check, PHP url-fopen abuse, the `apache-pass` port-knock request |
+| group                   | for                                       | holds                                                                                                                |
+|-------------------------|-------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
+| `json/suricata-all`     | a Suricata `eve.json`                     | every classtype rule                                                                                                 |
+| `json/suricata-bad`     | "                                         | every classtype rule except `icmp-event`, `inappropriate-content`, `protocol-command-decode`, and `policy-violation` |
+| `json/suricata-attack`  | "                                         | the high-confidence hostile set... malware plus active intrusion attempts and successes                              |
+| `json/suricata-malware` | "                                         | the critical classtypes... a comprimised, C2, and/or possibly compromised host                                                |
+| `json/suricata-recon`   | "                                         | scanning and probing... noisier, suits `eve_only` observe mode                                                       |
+| `syslog/mail`           | a maillog                                 | postfix, sendmail, dovecot, courier, cyrus, perdition, sieve, qmail, and the rest of the MTA/IMAP/POP auth rules     |
+| `syslog/messages`       | the broad catch-all syslog                | the twenty-four daemons with no log file of their own                                                                |
+| `syslog/ftp`            | an FTP log                                | proftpd, pure-ftpd, vsftpd, wuftpd, gssftpd                                                                          |
+| `syslog/voip`           | a VoIP log                                | asterisk, freeswitch, murmur                                                                                         |
+| `syslog/ssh`            | an auth log                               | the base `sshd` and `dropbear`                                                                                       |
+| `syslog/foreign-auth`   | any log carrying a login service          | the fourteen `*-foreign-auth` rules                                                                                  |
+| `syslog/linux-audit`    | a forwarded auditd stream (audisp-syslog) | the auditd ban rules and a detection-only compromise sweep                                                           |
+| `http_error/apache`     | an Apache error log                       | the `apache-*` error-log rules                                                                                       |
+| `http_error/nginx`      | an Nginx error log                        | the `nginx-*` error-log rules                                                                                        |
+| `http/scanners`         | an HTTP access log                        | bad bots, panel sweeps, the fake-Googlebot check, PHP url-fopen abuse, the `apache-pass` port-knock request          |
 
 `syslog/messages` holds the panels and monitors (webmin, phpMyAdmin,
 Froxlor, monit, nrpe, haproxy), the file and directory services (samba,

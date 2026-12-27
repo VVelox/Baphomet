@@ -3,7 +3,7 @@
 ## The concept map
 
 Only Wazuh's log-analysis stage maps... the decoders, the rules, and the
-alert. The rest of the platform has no counterpart.
+alert. The rest of the platform has no counterpart here.
 
 | Wazuh                                                   | here                                                                           |
 |---------------------------------------------------------|--------------------------------------------------------------------------------|

@@ -3,7 +3,7 @@
 All of these assume a running Ereshkigal with kurs matching the names used
 here... see its docs for setting those up.
 
-## sshd, the classic
+## sshd
 
 Ereshkigal side, `/usr/local/etc/ereshkigal.toml`...
 
