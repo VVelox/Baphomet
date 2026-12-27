@@ -283,8 +283,9 @@ and one rule.
    │  │  `sighting` from a detection rule
    │  └─ at max_score: `sighted`, `alert`, or `banish`. A ban goes to the
    │     Ereshkigal manager for ban_time seconds, queued and retried every
-   │     ten seconds if it is unreachable, and the bucket is cleared. A
-   │     subnet that crossed on the same hit is banished as a whole CIDR.
+   │     ten seconds if it is unreachable or refuses, and the bucket is
+   │     cleared. A subnet that crossed on the same hit is banished as a
+   │     whole CIDR.
    │
    ├──[ 5  CONSUMPTION ]  a rule that fired consumes the line
    │  ├─ overlap: first, the default. No later rule is tried.
