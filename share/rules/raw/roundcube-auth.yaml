@@ -9,7 +9,7 @@
 # line that none of them can tell is not matched. Behind a proxy that is any
 # account or header with a " from " in it. The offender may be a hostname, so
 # %%%%HOST%%%% and its ban_var carry whatever was logged.
-rev: 3
+rev: 4
 msg: "[ROUNDCUBE] webmail login failure"
 severity: high
 classtype: brute-force
@@ -17,8 +17,9 @@ rule_gates:
   - message_regexp:
       # The account ahead of the address is the client's, and so is what a proxy's
       # header says behind it. The IMAP server's answer may repeat the account too. A
-      # line with one " from " in all of it has only roundcube's
-      - '^(?:\[[^\]]+\]: |\w{3} +\d+ \d{2}:\d{2}:\d{2} \S+ roundcube(?:\[\d+\])?: )(?:<\w+> )?(?:IMAP Error: )?(?:FAILED login|Login failed|Failed login) for (?:(?! from ).)* from %%%%HOST%%%%(?:\((?:X-Real-IP|X-Forwarded-For): (?:(?! from ).)*\))?(?:\.(?! from ) (?:(?! from ).)* in \S+\.php on line \d+ \(\S+ \S+\)| in session \w+(?: \(error: \d+\))?)?$'
+      # line with one " from " in all of it has only roundcube's. Roundcube 1.6 puts a
+      # space ahead of the header, older ones do not
+      - '^(?:\[[^\]]+\]: |\w{3} +\d+ \d{2}:\d{2}:\d{2} \S+ roundcube(?:\[\d+\])?: )(?:<\w+> )?(?:IMAP Error: )?(?:FAILED login|Login failed|Failed login) for (?:(?! from ).)* from %%%%HOST%%%%(?: ?\((?:X-Real-IP|X-Forwarded-For): (?:(?! from ).)*\))?(?:\.(?! from ) (?:(?! from ).)* in \S+\.php on line \d+ \(\S+ \S+\)| in session \w+(?: \(error: \d+\))?)?$'
       # With more than one it is the last, there being nothing of the client's behind
       # it. A line with a header is refused from here on, that being the client's
       - '^(?!.*\((?:X-Real-IP|X-Forwarded-For): )(?:\[[^\]]+\]: |\w{3} +\d+ \d{2}:\d{2}:\d{2} \S+ roundcube(?:\[\d+\])?: )(?:<\w+> )?(?:IMAP Error: )?(?:FAILED login|Login failed|Failed login) for .* from %%%%HOST%%%%(?: in session \w+(?: \(error: \d+\))?)?$'
@@ -92,7 +93,21 @@ tests:
       found: 1
       data:
         HOST: '192.0.2.9'
+    # Roundcube 1.6 behind a proxy, a space ahead of the header
+    - message: '[10-Dec-2026 21:00:40 +0000]: <015a9d71> Failed login for wrong@example.com from 192.0.2.10 (X-Forwarded-For: 192.0.2.11) in session b0ccb89bc6822b5e (error: 0)'
+      found: 1
+      data:
+        HOST: '192.0.2.10'
+    - message: '[10-Dec-2026 21:00:41 +0000]: <015a9d72> Failed login for user@example.com from 192.0.2.2 (X-Real-IP: 192.0.2.3, X-Forwarded-For: 192.0.2.4) in session b0ccb89bc6822b5f (error: 0)'
+      found: 1
+      data:
+        HOST: '192.0.2.2'
   negative:
+    # the 1.6 shape, where a header with a from in it and an account with a header
+    # in it write the very same line
+    - message: '[21-Dec-2026 11:00:40 +0000]: <015a9d71> Failed login for some-user from 192.0.2.6 (X-Forwarded-For: z) in session aaaa (error: 0) from 192.0.2.1 (X-Forwarded-For: w) in session b0ccb89bc6822b5e (error: 0)'
+      found: 0
+      undefed: ["HOST"]
     # a from in a proxy's header, or in an account with a header of its own, which
     # leaves nothing to say which is roundcube's
     - message: 'Jul 12 08:15:50 mail01 roundcube: <crk9n97i> IMAP Error: Login failed for bob from 192.0.2.9(X-Forwarded-For: a from 203.0.113.222. b). AUTHENTICATE PLAIN: Authentication failed. in /usr/share/roundcube/rcube_imap.php on line 205 (POST /?_task=login&_action=login)'

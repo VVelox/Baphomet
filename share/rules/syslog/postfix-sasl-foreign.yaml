@@ -14,7 +14,7 @@
 # on the captured client address and fails closed on an unplaceable one.
 # Pairs with syslog/postfix-sasl, which catches the failures... this
 # catches the successes that got in.
-rev: 3
+rev: 4
 msg: "[POSTFIX] authenticated relay from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -23,7 +23,7 @@ user_var: USER
 max_score: 1
 rule_gates:
   - daemons:
-      - //^postfix(?:-[\w.-]+)?\/\w+(?:\/smtpd)?$//
+      - //^postfix(?:-[\w.-]+)?\/[\w.-]+(?:\/smtpd)?$//
   - mungers:
       - postfix
   - message_regexp:
@@ -71,6 +71,17 @@ tests:
       data:
         SRC: "203.0.113.31"
         USER: "neti"
+    # a service named with a hyphen in master.cf's syslog_name
+    - message: "Jul 12 08:15:51 mail01 postfix/smtp-25/smtpd[9183]: D4E5F7: client=unknown[198.51.100.24], sasl_method=PLAIN, sasl_username=moth3r"
+      geo:
+        countries:
+          "198.51.100.24": GB
+        lists:
+          home: [ US ]
+      found: 1
+      data:
+        SRC: "198.51.100.24"
+        USER: "moth3r"
   negative:
     # a relay from home... vetoed
     - message: "Jul 12 08:15:50 mail01 postfix/smtpd[2278]: A1B2C3: client=mail.example[198.51.100.5], sasl_method=LOGIN, sasl_username=sender@example.com"

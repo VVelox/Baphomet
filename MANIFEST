@@ -357,6 +357,9 @@ share/rules/syslog/dropbear.yaml
 share/rules/syslog/dropbear-foreign-auth.yaml
 share/rules/syslog/drupal-auth.yaml
 share/rules/syslog/ereshkigal_errors.yaml
+share/rules/syslog/exim.yaml
+share/rules/syslog/exim-aggressive.yaml
+share/rules/syslog/exim-spam.yaml
 share/rules/syslog/freeswitch.yaml
 share/rules/syslog/froxlor-auth.yaml
 share/rules/syslog/galla_errors.yaml
@@ -376,6 +379,7 @@ share/rules/syslog/pam-generic.yaml
 share/rules/syslog/perdition.yaml
 share/rules/syslog/perdition-foreign-auth.yaml
 share/rules/syslog/phpmyadmin-syslog.yaml
+share/rules/syslog/postfix-aggressive.yaml
 share/rules/syslog/postfix-sasl-foreign.yaml
 share/rules/syslog/postfix-sasl-foreign-auth.yaml
 share/rules/syslog/postfix-sasl.yaml

@@ -99,7 +99,7 @@ watcher whole. What ships:
 | `json/suricata-attack`  | "                                         | the high-confidence hostile set... malware plus active intrusion attempts and successes                              |
 | `json/suricata-malware` | "                                         | the critical classtypes... a comprimised, C2, and/or possibly compromised host                                                |
 | `json/suricata-recon`   | "                                         | scanning and probing... noisier, suits `eve_only` observe mode                                                       |
-| `syslog/mail`           | a maillog                                 | postfix, sendmail, dovecot, courier, cyrus, perdition, sieve, qmail, and the rest of the MTA/IMAP/POP auth rules     |
+| `syslog/mail`           | a maillog                                 | postfix, exim, sendmail, dovecot, courier, cyrus, perdition, sieve, qmail, and the rest of the MTA/IMAP/POP auth rules |
 | `syslog/messages`       | the broad catch-all syslog                | the twenty-four daemons with no log file of their own                                                                |
 | `syslog/ftp`            | an FTP log                                | proftpd, pure-ftpd, vsftpd, wuftpd, gssftpd                                                                          |
 | `syslog/voip`           | a VoIP log                                | asterisk, freeswitch, murmur                                                                                         |

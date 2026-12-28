@@ -5,7 +5,13 @@
 # regexp leads with the mainlog timestamp shape. The fail2ban honeypot
 # jail parameter is generalized to any recipient here, since Baphomet has
 # no per-jail interpolation.
-rev: 2
+#
+# The sender may be ahead of the address, and a quoted one may hold spaces, and
+# so a whole forged ' H=(x) [<addr>]'. It is stepped over by its quotes, and
+# one with a backslash in it is refused, there being no telling which quote
+# ends it. Exim logging to syslog itself is syslog/exim-spam's... keep the two
+# in step.
+rev: 3
 msg: "[EXIM] spam / content reject"
 severity: low
 classtype: misc-activity
@@ -13,12 +19,12 @@ src_ip_var: SRC
 rule_gates:
   - message_regexp:
       # exim writes a run of short <name>=<value> fields on either side of the address,
-      # TLS and the like, and none of what is ahead of it can hold a space
-      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? \S+(?: (?!H=)[A-Za-z]{1,4}(?:=\S+)?)* (?:H=(?:[\w.-]+ )?(?:\(\S+\) )?)?\[%%%%SRC%%%%\](?::\d+)?(?: (?!H=)[A-Za-z]{1,4}(?:=\S+)?)* rejected by local_scan\(\): .{0,256}$'
-      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])?(?: (?!H=)[A-Za-z]{1,4}(?:=\S+)?)* (?:H=(?:[\w.-]+ )?(?:\(\S+\) )?)?\[%%%%SRC%%%%\](?::\d+)?(?: (?!H=)[A-Za-z]{1,4}(?:=\S+)?)* rejected RCPT [^@]+@\S+: .*dnsbl.*\s*$'
-      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? \S+(?: (?!H=)[A-Za-z]{1,4}(?:=\S+)?)* (?:H=(?:[\w.-]+ )?(?:\(\S+\) )?)?\[%%%%SRC%%%%\](?::\d+)?(?: (?!H=)[A-Za-z]{1,4}(?:=\S+)?)* rejected after DATA: This message contains a virus \(\S+\)\.\s*$'
-      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? \S+ SA: Action: flagged as Spam but accepted: score=\d+\.\d+ required=\d+\.\d+ \(scanned in \d+/\d+ secs \| Message-Id: \S+\)\. From \S+ \(host=\S+ \[%%%%SRC%%%%\]\) for \S+$'
-      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? \S+ SA: Action: silently tossed message: score=\d+\.\d+ required=\d+\.\d+ trigger=\d+\.\d+ \(scanned in \d+/\d+ secs \| Message-Id: \S+\)\. From \S+ \(host=(?:\S+ )?\[%%%%SRC%%%%\]\) for \S+$'
+      # TLS and the like, and only a quoted value may hold a space
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? [0-9A-Za-z]{6,}-[0-9A-Za-z]{6,}-[0-9A-Za-z]{2,}(?: (?!H=)[A-Za-z]{1,4}(?:=(?:[^\s"\\]|"[^"\\]*")+)?)* (?:H=(?:[\w.-]+ )?(?:\(\S+\) )?)?\[%%%%SRC%%%%\](?::\d+)?(?: (?!H=)[A-Za-z]{1,4}(?:=(?:[^\s"\\]|"[^"\\]*")+)?)* rejected by local_scan\(\): .{0,256}$'
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])?(?: (?!H=)[A-Za-z]{1,4}(?:=(?:[^\s"\\]|"[^"\\]*")+)?)* (?:H=(?:[\w.-]+ )?(?:\(\S+\) )?)?\[%%%%SRC%%%%\](?::\d+)?(?: (?!H=)[A-Za-z]{1,4}(?:=(?:[^\s"\\]|"[^"\\]*")+)?)* rejected RCPT [^@]+@\S+: .*dnsbl.*\s*$'
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? [0-9A-Za-z]{6,}-[0-9A-Za-z]{6,}-[0-9A-Za-z]{2,}(?: (?!H=)[A-Za-z]{1,4}(?:=(?:[^\s"\\]|"[^"\\]*")+)?)* (?:H=(?:[\w.-]+ )?(?:\(\S+\) )?)?\[%%%%SRC%%%%\](?::\d+)?(?: (?!H=)[A-Za-z]{1,4}(?:=(?:[^\s"\\]|"[^"\\]*")+)?)* rejected after DATA: This message contains a virus \(\S+\)\.\s*$'
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? [0-9A-Za-z]{6,}-[0-9A-Za-z]{6,}-[0-9A-Za-z]{2,} SA: Action: flagged as Spam but accepted: score=\d+\.\d+ required=\d+\.\d+ \(scanned in \d+/\d+ secs \| Message-Id: \S+\)\. From \S+ \(host=\S+ \[%%%%SRC%%%%\]\) for \S+$'
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? [0-9A-Za-z]{6,}-[0-9A-Za-z]{6,}-[0-9A-Za-z]{2,} SA: Action: silently tossed message: score=\d+\.\d+ required=\d+\.\d+ trigger=\d+\.\d+ \(scanned in \d+/\d+ secs \| Message-Id: \S+\)\. From \S+ \(host=(?:\S+ )?\[%%%%SRC%%%%\]\) for \S+$'
   - ban_var:
       - SRC
 tests:
@@ -68,7 +74,31 @@ tests:
       found: 1
       data:
         SRC: '2001:db8::44'
+    # a quoted sender, ahead of the address and behind it
+    - message: '2026-11-22 08:18:30 1UlasQ-0003fr-45 F=<"a b"@example.net> H=mail.example.net [192.0.2.61]:43671 P=esmtps rejected by local_scan(): Rejected'
+      found: 1
+      data:
+        SRC: "192.0.2.61"
+    - message: '2026-11-22 08:18:31 1UlasQ-0003fr-45 H=mail.example.net [192.0.2.62]:43671 F=<"a b"@example.net> P=esmtps rejected by local_scan(): Rejected'
+      found: 1
+      data:
+        SRC: "192.0.2.62"
   negative:
     - message: "2013-06-09 10:22:00 [14128] 1UlasR-0003fs-46 F=good@example.com H=(mail.example.com) [192.0.2.44]:43671 I=[1.2.3.4]:25 P=esmtp accepted"
       found: 0
       undefed: ["SRC"]
+    # a backslash in the sender
+    - message: '2026-11-22 08:18:33 1UlasQ-0003fr-45 F=<"x\" H=(y) [203.0.113.222] rejected by local_scan(): "@example.net> H=(z) [192.0.2.63]:4 P=esmtp rejected by local_scan(): Rejected'
+      found: 0
+      undefed: ["SRC"]
+  injection:
+    # a sender forging the host and the verdict ahead of exim's
+    - message: '2026-11-22 08:18:34 1UlasQ-0003fr-45 F=<"x H=(y) [203.0.113.222] rejected by local_scan(): "@example.net> H=(z) [192.0.2.64]:4 P=esmtp rejected by local_scan(): Rejected'
+      data:
+        SRC: "192.0.2.64"
+    - message: '2026-11-22 08:18:35 F=<a."x H=(y) [203.0.113.222] rejected RCPT <b@example.com>: dnsbl"@example.net> H=(z) [192.0.2.65]:4 rejected RCPT <b@example.com>: found in dnsbl zen.spamhaus.org'
+      data:
+        SRC: "192.0.2.65"
+    - message: '2026-11-22 08:18:36 1UlasQ-0003fr-45 F=<"x H=(y) [203.0.113.222] rejected after DATA: This message contains a virus (a)."@example.net> H=(z) [192.0.2.66]:4 P=esmtp rejected after DATA: This message contains a virus (Eicar-Test-Signature).'
+      data:
+        SRC: "192.0.2.66"

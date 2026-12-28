@@ -11,22 +11,28 @@
 #   no host name found for IP address <addr>         no reverse DNS
 #   no IP address found for host <h> (during SMTP connection from ...)
 #   H=[<addr>] dropped by 'connect' ACL: ...
+#   SMTP syntax error in "<junk>" ... unrecognized command
+#   SMTP command timeout on connection from ...
+#   TLS error on connection from ... (<call>): ...
+#   rejected EHLO from ...: syntactically invalid argument(s)
 #
-# The two DNS ones are not abuse at all on a misconfigured sender's part, and
+# The two DNS ones are not abuse at all on a misconfigured sender's part, a
+# timeout or a TLS error may be no more than a bad link or an old client, and
 # an MTA facing the internet sees all of these from honest-but-broken peers.
 # Opt in knowingly, beside raw/exim and not instead of it. The two never take
 # the same line... the RCPT reasons raw/exim counts are left out here, as are
 # the drop shapes it already reads... so the order they are listed in and the
 # overlap setting do not matter.
 #
-# The address comes ahead of anything the client wrote on every line but one.
-# The protocol error quotes the command the client sent, which may hold a
-# whole forged ' H=(x) [<addr>]', so there the quoted part is greedy and the
-# line has to end on exim's own verdict... the last address on it is exim's.
+# The address comes ahead of anything the client wrote on every line but two.
+# The protocol and syntax errors quote the command the client sent, which may
+# hold a whole forged ' H=(x) [<addr>]', so there the quoted part is greedy and
+# the line has to end on exim's own verdict... the last address on it is exim's.
 #
 # A syslog "<host> exim[<pid>]:", after exim's timestamp or ahead of it, is
-# taken as raw/exim takes it. Keep the two prefixes in step.
-rev: 2
+# taken as raw/exim takes it. Keep the two prefixes in step. Exim logging to
+# syslog itself is syslog/exim-aggressive's.
+rev: 3
 msg: "[EXIM] SMTP abuse (aggressive)"
 severity: medium
 classtype: network-scan
@@ -51,6 +57,14 @@ rule_gates:
       - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? no IP address found for host \S+ \(during SMTP connection from (?:[\w.-]+ )?(?:\(\S+\) )?\[(?:IPv6:)?%%%%SRC%%%%\](?::\d+)?(?: [A-Za-z]{1,4}=\S+)*\)\s*$'
       # H=[addr]:port dropped by 'connect' ACL: <reason>
       - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? H=(?:[\w.-]+ )?(?:\(\S+\) )?\[(?:IPv6:)?%%%%SRC%%%%\](?::\d+)?(?: [A-Za-z]{1,4}=\S+)* dropped by ''[^'']+'' ACL:'
+      # SMTP syntax error in "<what the client sent>" H=... [addr] unrecognized command
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])?(?: [0-9A-Za-z]{6,}-[0-9A-Za-z]{6,}-[0-9A-Za-z]{2,})? SMTP syntax error in ".*" (?:H=)?(?:[\w.-]+ )?(?:\(\S+\) )?\[(?:IPv6:)?%%%%SRC%%%%\](?::\d+)?(?: [A-Za-z]{1,4}=\S+)* (?:unrecognized command|NUL character\(s\) present \(shown as ''\?''\))\s*$'
+      # SMTP command timeout on connection from ..., and data timeout
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])?(?: [0-9A-Za-z]{6,}-[0-9A-Za-z]{6,}-[0-9A-Za-z]{2,})? SMTP (?:command|data) timeout (?:\([^)]*\) )?on (?:TLS )?connection from (?:H=)?(?:[\w.-]+ )?(?:\(\S+\) )?\[(?:IPv6:)?%%%%SRC%%%%\](?::\d+)?(?: [A-Za-z]{1,4}=\S+)*(?:\s|$)'
+      # TLS error on connection from ... (<call>): <what went wrong>, scanners mostly
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])?(?: [0-9A-Za-z]{6,}-[0-9A-Za-z]{6,}-[0-9A-Za-z]{2,})? TLS error on connection from (?:H=)?(?:[\w.-]+ )?(?:\(\S+\) )?\[(?:IPv6:)?%%%%SRC%%%%\](?::\d+)?(?: [A-Za-z]{1,4}=\S+)* \([^)]*\): (?:An unexpected TLS packet|A packet with illegal or unsupported version|No common (?:application protocol|key share with peer)|No supported cipher suites|Error in the pull function|A disallowed SNI server name|The TLS connection was non-properly terminated|timed out)'
+      # rejected EHLO from ...: a HELO or EHLO no host would send
+      - '^(?:[\w.-]+ exim\[\d+\]: )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4})?(?: [\w.-]+ exim\[\d+\]:)?(?: \[\d+\])? rejected [A-Z]{4,20} from (?:H=)?(?:[\w.-]+ )?(?:\(\S+\) )?\[(?:IPv6:)?%%%%SRC%%%%\](?::\d+)?(?: [A-Za-z]{1,4}=\S+)*: syntactically invalid argument\(s\)'
   - ban_var:
       - SRC
   - mark:
@@ -130,6 +144,67 @@ tests:
       found: 1
       data:
         SRC: "192.0.2.31"
+    # what fail2ban's bb58d27d added
+    - message: '2026-11-22 08:18:30 TLS error on connection from scanner.example.com [192.0.2.59] (gnutls_handshake): An unexpected TLS packet was received.'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:18:51 TLS error on connection from scanner.example.com [192.0.2.59] (gnutls_handshake): A packet with illegal or unsupported version was received.'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:19:47 TLS error on connection from scanner.example.com [192.0.2.59] (gnutls_handshake): No common key share with peer.'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:20:14 TLS error on connection from scanner.example.com [192.0.2.59] (gnutls_handshake): No common application protocol could be negotiated.'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:20:16 TLS error on connection from scanner.example.com [192.0.2.59] (gnutls_handshake): No supported cipher suites have been found.'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:37:23 TLS error on connection from [192.0.2.59] (recv): Error in the pull function'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:38:22 TLS error on connection from [192.0.2.59] (gnutls_handshake): timed out'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:39:18 TLS error on connection from [192.0.2.59] (gnutls_handshake): The TLS connection was non-properly terminated.'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:39:46 TLS error on connection from [192.0.2.59] (gnutls_handshake): A disallowed SNI server name has been received.'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:44:04 SMTP syntax error in "MGLNDD_192.0.2.1_25" H=scanner.example.com [192.0.2.59] unrecognized command'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:45:15 SMTP syntax error in "?\234?\235?/?5\300\022?" H=[192.0.2.59] NUL character(s) present (shown as ''?'')'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:46:23 SMTP command timeout on TLS connection from [192.0.2.59]'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:46:53 SMTP command timeout on connection from (whatever-example) [192.0.2.59]'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:46:56 SMTP data timeout (message abandoned) on connection from (mail.example.com) [192.0.2.59] F=<update@example.com>'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
+    - message: '2026-11-22 08:47:18 rejected EHLO from [192.0.2.59]: syntactically invalid argument(s): (no argument given)'
+      found: 1
+      data:
+        SRC: "192.0.2.59"
   negative:
     # raw/exim's, so not this rule's... the two never take the same line
     - message: '2013-06-10 18:33:32 [10099] H=(yakult.example.tw) [192.0.2.178]:3755 I=[192.0.2.4]:25 F=a@example.org rejected RCPT b@example.ru: relay not permitted'
@@ -150,3 +225,6 @@ tests:
     - message: '2017-11-28 14:14:32 SMTP protocol error in "aUtH lOgIn" H=(test) [198.51.100.8]" H=(roxzgj) [192.0.2.6] AUTH command used when not advertised'
       data:
         SRC: "192.0.2.6"
+    - message: '2026-11-22 08:44:05 SMTP syntax error in "X" H=(a) [203.0.113.222] unrecognized command" H=(x) [192.0.2.60] unrecognized command'
+      data:
+        SRC: "192.0.2.60"

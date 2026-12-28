@@ -32,7 +32,7 @@
 # it the watcher's max_score applies, still counting DISTINCT RECIPIENTS. Ten in
 # an hour is a list being worked... a legitimate sender does not guess. Raise it
 # if you run a mailing list that bounces heavily, and stand it up eve_only first.
-rev: 3
+rev: 4
 msg: "[POSTFIX] recipient enumeration... many unknown recipients from one client"
 severity: high
 classtype: attempted-recon
@@ -46,7 +46,7 @@ find_time: 3600
 src_ip_var: postfix_client_ip
 rule_gates:
   - daemons:
-      - //^postfix(?:-[\w.-]+)?\/\w+(?:\/smtp[ds])?$//
+      - //^postfix(?:-[\w.-]+)?\/[\w.-]+(?:\/smtp[ds])?$//
   - mungers:
       - postfix
   # no message_regexp at all... the gate is the matcher
@@ -95,6 +95,12 @@ tests:
       data:
         postfix_client_ip: "203.0.113.7"
         postfix_to: "alice@example.com"
+    # a service named with a hyphen in master.cf's syslog_name
+    - message: "Jul 12 08:15:52 mail01 postfix/smtp-25/smtpd[8744]: NOQUEUE: reject: RCPT from unknown[203.0.113.7]: 550 5.1.1 <bob@example.com>: Recipient address rejected: User unknown in local recipient table; from=<spam@bad.example> to=<bob@example.com> proto=ESMTP helo=<bad.example>"
+      found: 1
+      data:
+        postfix_client_ip: "203.0.113.7"
+        postfix_to: "bob@example.com"
   negative:
     # recipients rejected with out being unknown
     - message: 'Jul 12 08:16:03 mail01 postfix/smtpd[8743]: NOQUEUE: reject: RCPT from unknown[203.0.113.10]: 450 4.2.0 <alice@example.com>: Recipient address rejected: Greylisted, see http://postgrey.example.com/; from=<spam@bad.example> to=<alice@example.com> proto=ESMTP helo=<bad.example>'

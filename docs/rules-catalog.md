@@ -117,6 +117,18 @@ daemons its daemon gate names.
   - daemon gate :: `dovecot`, `dovecot-auth`, auth workers
 - `syslog/dropbear` :: Dropbear auth failures
   - daemon gate :: `dropbear`
+- `syslog/exim` :: exim auth failures, rejects, and SMTP protocol abuse
+  where exim logs to syslog, `raw/exim`'s regexps behind a daemon gate.
+  Set `syslog_duplication = false` in the exim config, or a line exim
+  writes to both its main and reject logs counts twice... the same goes
+  for the two below
+  - daemon gate :: `exim`, `exim4`
+- `syslog/exim-spam` :: exim spam, virus, and DNSBL rejects through syslog,
+  as `raw/exim-spam`. In no group
+  - daemon gate :: `exim`, `exim4`
+- `syslog/exim-aggressive` :: opt-in, beside `syslog/exim`:
+  `raw/exim-aggressive`'s lines through syslog. In no group
+  - daemon gate :: `exim`, `exim4`
 - `syslog/freeswitch` :: FreeSWITCH auth failures
   - daemon gate :: `freeswitch`
 - `syslog/freeradius-auth` :: RADIUS authentication failures...
@@ -145,6 +157,12 @@ daemons its daemon gate names.
   - daemon gate :: `perdition.*`
 - `syslog/postfix` :: Postfix smtpd rejects and abuse
   - daemon gate :: `postfix/smtpd` and variants
+- `syslog/postfix-aggressive` :: opt-in, beside `syslog/postfix` and
+  `syslog/postfix-sasl`: fail2ban's "ddos" and "aggressive" modes... lost
+  connections, postscreen's PREGREET, HANGUP, and command limits, rate
+  limits, names that do not resolve back, unoffered SASL mechanisms. In no
+  group
+  - daemon gate :: `postfix/smtpd`, `postfix/postscreen`, and variants
 - `syslog/postfix-harvest` :: one client rejected against many different
   unknown recipients... directory harvest, counting
   [distinct](rules.md#distinct-counting-how-many-not-how-often)
@@ -543,7 +561,8 @@ the same either way.
 - `raw/exim` / `raw/exim-spam` :: exim mainlog auth failures, rejects,
   SMTP protocol abuse, and spam/virus rejects
 - `raw/exim-aggressive` :: opt-in, beside `raw/exim`: fail2ban's "more" and
-  "aggressive" modes... no MAIL, unadvertised AUTH, ACL drops, missing DNS
+  "aggressive" modes... no MAIL, unadvertised AUTH, ACL drops, missing DNS,
+  TLS and SMTP syntax errors, timeouts
 - `raw/3proxy`, `raw/squid` :: proxy denied connections
 - `raw/gitlab`, `raw/grafana`, `raw/directadmin`, `raw/centreon`,
   `raw/tine20`, `raw/groupoffice`, `raw/oracleims` :: web app / panel

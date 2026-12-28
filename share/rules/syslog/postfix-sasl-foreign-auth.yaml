@@ -20,7 +20,7 @@
 #
 # List AHEAD of syslog/postfix-sasl: a domestic event is vetoed here without
 # being consumed, and falls through to be counted there exactly as before.
-rev: 4
+rev: 5
 msg: "[POSTFIX] SASL authentication from outside the home countries"
 severity: high
 classtype: suspicious-login
@@ -29,7 +29,7 @@ user_var: USER
 max_score: 1
 rule_gates:
   - daemons:
-      - //^postfix(?:-[\w.-]+)?\/\w+(?:\/smtp[ds])?$//
+      - //^postfix(?:-[\w.-]+)?\/[\w.-]+(?:\/smtp[ds])?$//
   - mungers:
       - postfix
   - message_regexp:
@@ -128,6 +128,16 @@ tests:
       data:
         SRC: '203.0.113.36'
         USER: 'neti@example.com'
+    # a service named with a hyphen in master.cf's syslog_name
+    - message: "Mar 10 13:33:31 gandalf postfix/smtp-25/smtpd[3938]: warning: unknown[203.0.113.15]: SASL LOGIN authentication failed: authentication failure"
+      geo:
+        countries:
+          "203.0.113.15": CN
+        lists:
+          home: [ US ]
+      found: 1
+      data:
+        SRC: "203.0.113.15"
   negative:
     # domestic success... vetoed, falls through to syslog/postfix-sasl
     - message: "Jul 12 08:15:50 mail01 postfix/smtpd[2278]: A1B2C3: client=mail.example[198.51.100.5], sasl_method=LOGIN, sasl_username=sender@example.com"

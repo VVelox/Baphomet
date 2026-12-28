@@ -35,7 +35,7 @@
 # something is broken; the queue id and the client ride along in EVE.
 #
 # Detection-only. A postfix that cannot open a map is not something to firewall.
-rev: 3
+rev: 4
 msg: "[POSTFIX] daemon fault"
 severity: medium
 classtype: program-error
@@ -43,7 +43,7 @@ max_score: 1
 find_time: 600
 rule_gates:
   - daemons:
-      - //^postfix(?:-[\w.-]+)?\/\w+(?:\/smtp[ds])?$//
+      - //^postfix(?:-[\w.-]+)?\/[\w.-]+(?:\/smtp[ds])?$//
   - mungers:
       - postfix
   # no message_regexp... the munger's fields are the matcher
@@ -95,6 +95,11 @@ tests:
       data:
         postfix_message_level: "panic"
         postfix_message: "myfree: corrupt or unallocated memory block"
+    # a service named with a hyphen in master.cf's syslog_name
+    - message: "Aug 12 05:06:00 mail01 postfix/smtp-25/smtpd[73377]: warning: problem talking to service rewrite: Connection reset by peer"
+      found: 1
+      data:
+        postfix_message_level: "warning"
   negative:
     # THE REMOTE WORLD MISBEHAVING, which says nothing about this server
     - message: "Aug 12 00:01:35 mail01 postfix/smtpd[73376]: warning: hostname host-198-51-100-122.example.net does not resolve to address 198.51.100.122: Name does not resolve"

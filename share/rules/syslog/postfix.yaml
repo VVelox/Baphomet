@@ -1,16 +1,16 @@
 ---
 # Matches postfix smtpd rejects and abuse. Based on the fail2ban postfix
 # filter in its default mode, translated to Baphomet and simplified... the
-# ddos and aggressive mode matching is dropped, and SASL auth failures live
-# in syslog/postfix-sasl.
-rev: 3
+# ddos and aggressive mode matching is in syslog/postfix-aggressive, which is
+# opt-in, and SASL auth failures live in syslog/postfix-sasl.
+rev: 4
 msg: "[POSTFIX] smtpd reject / abuse"
 severity: low
 classtype: misc-activity
 src_ip_var: SRC
 rule_gates:
   - daemons:
-      - //^postfix(?:-[\w.-]+)?\/\w+(?:\/smtp[ds])?$//
+      - //^postfix(?:-[\w.-]+)?\/[\w.-]+(?:\/smtp[ds])?$//
   - mungers:
       - postfix
   - message_regexp:
@@ -94,6 +94,11 @@ tests:
       found: 1
       data:
         SRC: "192.0.2.2"
+    # a service named with a hyphen in master.cf's syslog_name
+    - message: "Jun  3 06:25:46 srv postfix/smtp-25/smtpd[29309]: too many errors after RCPT from example.com[192.0.2.14]"
+      found: 1
+      data:
+        SRC: "192.0.2.14"
   negative:
     # trailing content after the pipelining line means it was more than a probe...
     # a deliberate departure from fail2ban, whose normal mode counts this

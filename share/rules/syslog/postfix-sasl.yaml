@@ -3,7 +3,7 @@
 # fail2ban postfix filter, translated to Baphomet and simplified. Pairs
 # with syslog/postfix, which handles the rejects... a maillog watcher
 # usually wants both, via a rule array.
-rev: 5
+rev: 6
 msg: "[POSTFIX] SASL authentication failure"
 severity: high
 classtype: brute-force
@@ -11,7 +11,7 @@ src_ip_var: SRC
 user_var: USER
 rule_gates:
   - daemons:
-      - //^postfix(?:-[\w.-]+)?\/\w+(?:\/smtp[ds])?$//
+      - //^postfix(?:-[\w.-]+)?\/[\w.-]+(?:\/smtp[ds])?$//
   - mungers:
       - postfix
   - message_regexp:
@@ -61,6 +61,11 @@ tests:
       data:
         SRC: "192.0.2.40"
         USER: "neti@example.com"
+    # a service named with a hyphen in master.cf's syslog_name
+    - message: "Jan 29 08:11:46 mail postfix/smtp-25/smtpd[10753]: warning: unknown[192.0.2.41]: SASL LOGIN authentication failed: Password:"
+      found: 1
+      data:
+        SRC: "192.0.2.41"
   injection:
     # the account is client chosen, so one shaped like the head of the line
     # tries to plant a second address... it is behind the real one and inside
